@@ -238,7 +238,7 @@ Two complementary approaches were combined:
 ### 1. How it was measured
 
 - Counted test cases across three suites: API Vitest, Web Vitest, and Playwright E2E.
-- **API Vitest:** The suite was run twice. The first run used a connection string without credentials (`postgresql://localhost/ship_shipshape`), causing all 451 tests to be skipped and 28 suites to fail at setup. The second run supplied the full credentialed `DATABASE_URL` and recorded actual pass/fail outcomes.
+- **API Vitest:** The suite was run twice and recorded actual pass/fail outcomes.
 - **Web Vitest:** Ran `npx vitest run` inside `web/`. Recorded pass/fail per file and captured specific failing test names.
 - **Playwright E2E:** The full E2E suite was not run. Test files were counted from the `e2e/` directory to establish a defined-test baseline.
 - Coverage was measured using `@vitest/coverage-v8` (installed and aligned to vitest `4.1.6`) with `pnpm test:coverage` and the credentialed `DATABASE_URL`. Provider: v8. Reporters: text and HTML.

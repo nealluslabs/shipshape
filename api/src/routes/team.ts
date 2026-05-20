@@ -17,7 +17,7 @@ router.get('/grid', authMiddleware, async (req: Request, res: Response) => {
     const workspaceId = req.workspaceId!;
 
     // Get visibility context for filtering
-    const { isAdmin } = await getVisibilityContext(userId, workspaceId);
+    const { isAdmin } = await getVisibilityContext(userId, workspaceId, req.isAdmin);
 
     // Parse includeArchived query param
     const includeArchived = req.query.includeArchived === 'true';

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 import { resolve } from 'path';
 import { readFileSync, existsSync } from 'fs';
+import { visualizer } from 'rollup-plugin-visualizer';
 
 // Read API port from environment or .ports file (created by scripts/dev.sh)
 function getApiPort(): number {
@@ -46,6 +47,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
+      visualizer({ open: false, filename: 'dist/stats.html', gzipSize: true, brotliSize: true }),
       svgr({
         // Allow importing SVGs as React components with ?react suffix
         // e.g., import CheckIcon from '@uswds/uswds/dist/img/usa-icons/check.svg?react'

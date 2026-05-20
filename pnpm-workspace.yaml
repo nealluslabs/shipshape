@@ -1,4 +1,12 @@
 packages:
-  - 'api'
-  - 'web'
-  - 'shared'
+  - api
+  - web
+  - shared
+
+ignoredBuiltDependencies:
+  - '@scarf/scarf'
+  - cpu-features
+  - esbuild
+  - leveldown
+  - protobufjs
+  - ssh2

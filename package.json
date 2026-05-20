@@ -42,6 +42,7 @@
     "@vitest/ui": "^4.0.16",
     "get-port": "^7.1.0",
     "husky": "^9.1.7",
+    "lighthouse": "^13.3.0",
     "prettier": "^3.4.2",
     "supertest": "^7.1.4",
     "testcontainers": "^11.11.0",

@@ -113,3 +113,7 @@ vendor/
 
 # Vite PWA dev artifacts
 web/dev-dist/
+
+# Draft audit reports (combined report is docs/audit_report.md)
+docs/audit-report_claude.md
+docs/week4-audit-report_codex.md

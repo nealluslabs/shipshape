@@ -178,11 +178,12 @@ Unused dependency identified:
 Two complementary approaches were combined:
 
 **Flow-based query analysis:**
-- Estimated route-level query counts by reading the relevant route handlers for 5 user flows.
+- Estimated route-level query counts by reading the relevant route handlers for 6 user flows.
 - Ran `EXPLAIN ANALYZE` on representative queries from each flow.
 - Examined existing PostgreSQL indexes on `documents`, `document_associations`, `users`, `workspace_memberships`, and `workspaces`.
 - Checked for N+1 patterns and index gaps across:
   - Load main page (`GET /api/dashboard/my-week`)
+  - My work dashboard (`GET /api/dashboard/my-work`)
   - View a document (`GET /api/documents/:id`)
   - List issues (`GET /api/issues`)
   - Load sprint board (`GET /api/team/grid`)
@@ -200,6 +201,7 @@ Two complementary approaches were combined:
 | User Flow | Total Queries | Slowest Query (ms) | N+1 Detected |
 |---|---:|---:|---|
 | Load main page | 7 | 1.12 ms | No (see finding #1) |
+| My work dashboard | 5 | 6.83 ms | No (see finding #1) |
 | View a document | 2 | 0.27 ms | No |
 | List issues | 3 | 4.93 ms | No |
 | Load sprint board | 5 | 2.11 ms | No |

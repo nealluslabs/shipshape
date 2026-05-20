@@ -10,7 +10,7 @@ This report captures baseline measurements for all 7 required audit categories b
   - API on `http://localhost:3000`
   - Postgres on `localhost:5432`
 - Seeded dataset used for performance/runtime auditing:
-  - Documents: `520`
+  - Documents: `257`
   - Issues: `104`
   - Projects: `15`
   - Programs: `5`
@@ -133,7 +133,6 @@ Unused dependency identified:
 
 ### 1. How it was measured
 
-- Increased data volume to a realistic level before testing.
 - Selected 5 important endpoints from real user flows:
   - `GET /api/dashboard/my-week`
   - `GET /api/documents/:id`
@@ -148,25 +147,25 @@ Unused dependency identified:
 
 | Endpoint | P50 | P95 | P99 |
 |---|---:|---:|---:|
-| `GET /api/dashboard/my-week` | 586.33 ms | 790.74 ms | 819.26 ms |
-| `GET /api/documents/:id` | 293.27 ms | 374.62 ms | 399.63 ms |
-| `GET /api/issues` | 424.26 ms | 666.94 ms | 958.06 ms |
-| `GET /api/team/grid?sprint_count=8` | 736.64 ms | 1122.90 ms | 1130.59 ms |
-| `GET /api/search/mentions?q=pro` | 420.81 ms | 739.67 ms | 766.76 ms |
+| `GET /api/dashboard/my-week` | 408 ms | 843 ms | 996 ms |
+| `GET /api/documents/:id` | 105 ms | 381 ms | 447 ms |
+| `GET /api/issues` | 104 ms | 667 ms | 698 ms |
+| `GET /api/team/grid?sprint_count=8` | 139 ms | 438 ms | 502 ms |
+| `GET /api/search/mentions?q=pro` | 112 ms | 450 ms | 546 ms |
 
 ### 3. Weaknesses and opportunities
 
-- `my-week` has poor tail latency and likely suffers from multiple sequential queries.
-- `team/grid` is the slowest endpoint by `P50` and `P95` in the selected baseline snapshot.
-- `issues` degrades significantly under higher concurrency.
+- `my-week` has the worst `P95` and `P99` in the baseline and suffers from 7 sequential queries per request — wall-clock time is the sum of all query latencies with no parallelism.
+- `issues` degrades significantly under higher concurrency, with `P95` spiking to `667 ms` at concurrency 25.
+- `team/grid` has moderate tail latency driven by sequential query composition and an unbounded issues scan.
 - `documents/:id` is comparatively stable and is not the primary API bottleneck.
 
 ### 4. Ranked findings
 
-1. High: `GET /api/team/grid?sprint_count=8` has the worst `P50` and `P95` in the baseline table.
-2. High: `GET /api/dashboard/my-week` shows significant tail latency and is sensitive to sequential query cost.
-3. Medium-high: `GET /api/issues` becomes much slower under heavier concurrency and is a scalability risk.
-4. Medium: `GET /api/search/mentions` is not the worst endpoint, but it still shows elevated tail latency for a search-assist interaction.
+1. High: `GET /api/dashboard/my-week` has the worst `P95` (843 ms) and `P99` (996 ms) and is the most sensitive to sequential query cost.
+2. High: `GET /api/issues` degrades significantly under concurrency and is a scalability risk.
+3. Medium-high: `GET /api/team/grid?sprint_count=8` has elevated tail latency driven by sequential queries and an unbounded issues scan with no date range filter.
+4. Medium: `GET /api/search/mentions` shows elevated tail latency for a search-assist interaction.
 5. Low: `GET /api/documents/:id` is the healthiest audited endpoint and is not the first target for API optimization.
 
 ---
@@ -240,7 +239,7 @@ Two complementary approaches were combined:
 ### 1. How it was measured
 
 - Counted test cases across three suites: API Vitest, Web Vitest, and Playwright E2E.
-- **API Vitest:** The suite was run twice and recorded actual pass/fail outcomes.
+- **API Vitest:** Ran the backend Vitest suite covering route handlers, service logic, authentication behavior, document operations, issue flows, and database-backed helpers. Recorded pass/fail counts and runtime, then reviewed failures to distinguish product/test regressions from local environment setup issues.
 - **Web Vitest:** Ran `npx vitest run` inside `web/`. Recorded pass/fail per file and captured specific failing test names.
 - **Playwright E2E:** The full E2E suite was not run. Test files were counted from the `e2e/` directory to establish a defined-test baseline.
 - Coverage was measured using `@vitest/coverage-v8` (installed and aligned to vitest `4.1.6`) with `pnpm test:coverage` and the credentialed `DATABASE_URL`. Provider: v8. Reporters: text and HTML.

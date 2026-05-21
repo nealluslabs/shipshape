@@ -102,12 +102,20 @@ The two boundaries protect distinct concerns:
 
 ## Results
 
-| Test | BEFORE | AFTER |
+| Test | BEFORE | AFTER | Evidence |
+|---|---|---|---|
+| Console errors during normal navigation | 0 | 0 (unchanged) | — |
+| `ERR_INTERNET_DISCONNECTED` per page navigation when offline | Multiple per navigation (from `PlanQualityBanner` + `QualityAssistant` `quietGet` calls) | **0** — `quietGet` returns a synthetic 503 without attempting the request | [02-offline-request-suppression.png](screenshots/02-offline-request-suppression.png) |
+| Render failure (forced throw in a child) | White screen, no recovery | `ErrorBoundary` fallback with "Try Again" button | [03-error-boundary-fallback.png](screenshots/03-error-boundary-fallback.png) |
+| Visible offline state | None | Banner with `role="status"` `aria-live="polite"` appears when offline, disappears when online | [01-offline-banner-visible.png](screenshots/01-offline-banner-visible.png) |
+
+### Evidence screenshots
+
+| # | Capture | What it shows |
 |---|---|---|
-| Console errors during normal navigation | 0 | 0 (unchanged) |
-| `ERR_INTERNET_DISCONNECTED` per page navigation when offline | Multiple per navigation (from `PlanQualityBanner` + `QualityAssistant` `quietGet` calls) | **0** — `quietGet` returns a synthetic 503 without attempting the request |
-| Render failure (forced throw in a child) | White screen, no recovery | `ErrorBoundary` fallback with "Try Again" button |
-| Visible offline state | None | Banner with `role="status"` `aria-live="polite"` appears when offline, disappears when online |
+| 1 | [01-offline-banner-visible.png](screenshots/01-offline-banner-visible.png) | The amber `OfflineIndicator` banner anchored at the bottom of the viewport while DevTools is set to **Offline**. Confirms the indicator renders only when offline and surfaces a user-readable message. |
+| 2 | [02-offline-request-suppression.png](screenshots/02-offline-request-suppression.png) | Network tab in DevTools, throttling set to **Offline**, filter set to `ai/status`, and an empty request list. Before the fix this filter would have shown one failing `ai/status` request per navigation; after the fix the offline guard short-circuits every `quietGet` call so none are attempted. |
+| 3 | [03-error-boundary-fallback.png](screenshots/03-error-boundary-fallback.png) | The page-level `ErrorBoundary` fallback rendered after a forced render-time throw in `DocumentsPage` — "Something went wrong" message + "Try Again" recovery button — instead of the white screen the same throw would have produced before the boundary was added. |
 
 The audit's #4 (silent setup-status / CAIA failures) and #5 (403 from `/api/ai/analyze-plan`) findings are intentionally not addressed in this category — they involve product / environment-configuration decisions outside the runtime-error scope of this fix.
 

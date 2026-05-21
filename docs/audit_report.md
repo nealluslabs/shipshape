@@ -409,8 +409,6 @@ Three complementary methods were used:
 - Manual test: Tab, Enter, Escape, and arrow keys across sidebar, content area, and interactive elements on `/my-week` and `/issues`
 - Verified: focus ring visibility, tab order logic, Enter activation, absence of keyboard traps
 
-**Screen reader:**
-- NVDA testing pending — results will be added after manual screen reader session
 
 ### 2. Baseline numbers
 

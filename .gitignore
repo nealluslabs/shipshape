@@ -117,3 +117,6 @@ web/dev-dist/
 # Draft audit reports (combined report is docs/audit_report.md)
 docs/audit-report_claude.md
 docs/week4-audit-report_codex.md
+
+# Cat 8 security probe latest-run output (before.json / after.json are the audited snapshots and are tracked)
+tools/security-results/probe.json

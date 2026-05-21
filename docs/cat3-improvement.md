@@ -74,26 +74,24 @@ Identical conditions for BEFORE and AFTER:
 
 | Endpoint | BEFORE P95 | AFTER P95 | Δ | Reduction |
 |---|---:|---:|---:|---:|
-| `GET /api/dashboard/my-week` | 438.4 ms | 251.2 ms | −187.2 ms | **42.7%** ✅ |
-| `GET /api/team/grid?sprint_count=8` | 282.2 ms | 206.7 ms | −75.5 ms | **26.8%** ✅ |
+| `GET /api/dashboard/my-week` | 368.7 ms | 219.3 ms | −149.4 ms | **40.6%** ✅ |
+| `GET /api/team/grid?sprint_count=8` | 425.1 ms | 170.8 ms | −254.3 ms | **59.8%** ✅ |
 
-All 4 runs (BEFORE × 2 endpoints, AFTER × 2 endpoints): 500/500 requests, 0 non-2xx, 0 errors.
+All 4 runs (BEFORE × 2 endpoints, AFTER × 2 endpoints): 500/500 requests, 0 non-2xx, 0 errors. BEFORE and AFTER measured in a single dedicated benchmarking session at the full spec data volume (688 documents, 20 users, 35 sprints).
 
 ### Full picture at c10
 
 | Endpoint | Metric | BEFORE | AFTER | Δ |
 |---|---|---:|---:|---:|
-| my-week | P50 | 225.3 ms | 162.6 ms | −62.7 ms |
-| my-week | P95 | 438.4 ms | 251.2 ms | **−187.2 ms** |
-| my-week | P99 | 1098.1 ms | 828.9 ms | −269.2 ms |
-| my-week | Throughput | 38.5 req/s | 50.0 req/s | +29.9% |
-| team-grid | P50 | 176.4 ms | 156.9 ms | −19.5 ms |
-| team-grid | P95 | 282.2 ms | 206.7 ms | **−75.5 ms** |
-| team-grid | P99 | 418.0 ms | 226.8 ms | −191.2 ms |
-| team-grid | Throughput | 55.6 req/s | 55.6 req/s | flat |
+| my-week | P50 | 169.1 ms | 160.1 ms | −9.0 ms |
+| my-week | P95 | 368.7 ms | 219.3 ms | **−149.4 ms** |
+| my-week | P99 | 834.6 ms | 725.7 ms | −108.9 ms |
+| team-grid | P50 | 167.4 ms | 140.3 ms | −27.1 ms |
+| team-grid | P95 | 425.1 ms | 170.8 ms | **−254.3 ms** |
+| team-grid | P99 | 514.1 ms | 182.1 ms | −332.0 ms |
 
 ## Files changed
 
 - [api/src/middleware/auth.ts](../api/src/middleware/auth.ts) — added throttle Map; modified the `UPDATE sessions SET last_activity` block to gate on it.
 
-Raw benchmark JSON: [tools/cat3-results/](../tools/cat3-results/) (`before-c10.json`, `before-c25.json`, `after-c10.json`, `after-c25.json`, `after-c25-v2.json`).
+Raw benchmark JSON: [tools/cat3-results/](../tools/cat3-results/) (`before-c10-v2.json`, `after-c10-v2.json`).

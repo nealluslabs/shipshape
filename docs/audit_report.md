@@ -10,11 +10,13 @@ This report captures baseline measurements for all 7 required audit categories b
   - API on `http://localhost:3000`
   - Postgres on `localhost:5432`
 - Seeded dataset used for performance/runtime auditing:
-  - Documents: `257`
+  - Users: `20`
+  - Documents: `688`
   - Issues: `104`
   - Projects: `15`
   - Programs: `5`
-  - People: `11`
+  - Sprints: `35`
+  - People: `20`
 
 ---
 
@@ -145,28 +147,28 @@ Unused dependency identified:
 
 ### 2. Baseline numbers
 
+Benchmarked at concurrency `25` with 500 requests per endpoint, 0 non-2xx across the run. Bench script: `tools/cat3-bench-audit.mjs`.
+
 | Endpoint | P50 | P95 | P99 |
 |---|---:|---:|---:|
-| `GET /api/dashboard/my-week` | 408 ms | 843 ms | 996 ms |
-| `GET /api/documents/:id` | 105 ms | 381 ms | 447 ms |
-| `GET /api/issues` | 104 ms | 667 ms | 698 ms |
-| `GET /api/team/grid?sprint_count=8` | 139 ms | 438 ms | 502 ms |
-| `GET /api/search/mentions?q=pro` | 112 ms | 450 ms | 546 ms |
+| `GET /api/dashboard/my-week` | 405.53 ms | 794.49 ms | 1040.51 ms |
+| `GET /api/documents/:id` | 251.19 ms | 313.52 ms | 349.31 ms |
+| `GET /api/issues` | 502.41 ms | 827.04 ms | 978.31 ms |
+| `GET /api/team/grid?sprint_count=8` | 350.71 ms | 456.99 ms | 547.86 ms |
+| `GET /api/search/mentions?q=pro` | 275.32 ms | 320.28 ms | 346.35 ms |
 
 ### 3. Weaknesses and opportunities
 
-- `my-week` has the worst `P95` and `P99` in the baseline and suffers from 7 sequential queries per request — wall-clock time is the sum of all query latencies with no parallelism.
-- `issues` degrades significantly under higher concurrency, with `P95` spiking to `667 ms` at concurrency 25.
-- `team/grid` has moderate tail latency driven by sequential query composition and an unbounded issues scan.
-- `documents/:id` is comparatively stable and is not the primary API bottleneck.
+- `my-week` and `issues` are the worst by `P95` (794 ms and 827 ms) — both suffer from sequential query composition; `my-week` runs 7 sequential queries per request and `issues` degrades sharply under concurrency.
+- `team/grid` runs the heaviest *single* query (3.35 ms, per Category 4), but its endpoint-level `P95` is the second-lowest of the five — sequential-query overhead and lock contention dominate the wall-clock cost, not the query plan.
+- `documents/:id` and `search/mentions` are the healthiest endpoints (`P95` 314 ms and 320 ms respectively) and are not the primary API bottleneck.
 
 ### 4. Ranked findings
 
-1. High: `GET /api/dashboard/my-week` has the worst `P95` (843 ms) and `P99` (996 ms) and is the most sensitive to sequential query cost.
-2. High: `GET /api/issues` degrades significantly under concurrency and is a scalability risk.
-3. Medium-high: `GET /api/team/grid?sprint_count=8` has elevated tail latency driven by sequential queries and an unbounded issues scan with no date range filter.
-4. Medium: `GET /api/search/mentions` shows elevated tail latency for a search-assist interaction.
-5. Low: `GET /api/documents/:id` is the healthiest audited endpoint and is not the first target for API optimization.
+1. High: `GET /api/dashboard/my-week` has the second-worst `P95` (794 ms) and the worst `P99` (1041 ms) and runs 7 sequential queries per request — sensitive to per-request lock contention and any per-query overhead.
+2. High: `GET /api/issues` has the worst `P95` (827 ms) and degrades sharply under concurrency. The issue-list query's relative cost grows with request count even though the table itself didn't grow.
+3. Medium: `GET /api/team/grid?sprint_count=8` runs the heaviest *single* query of the five flows (3.35 ms, see Category 4) but its endpoint-level `P95` is moderate at 457 ms — the bottleneck is sequential composition, not the query plan.
+4. Low: `GET /api/documents/:id` and `GET /api/search/mentions?q=pro` are stable with tight `P95` (314 ms and 320 ms) and are not the primary API targets.
 
 ---
 
@@ -197,14 +199,16 @@ Two complementary approaches were combined:
 
 **Per-flow query counts:**
 
+`EXPLAIN ANALYZE` execution times reported as the median of 5 runs. Script: `api/src/db/scripts/cat4-explain.mjs`.
+
 | User Flow | Total Queries | Slowest Query (ms) | N+1 Detected |
 |---|---:|---:|---|
-| Load main page | 7 | 1.12 ms | No (see finding #1) |
+| Load main page | 7 | 1.40 ms | No (see finding #1) |
 | My work dashboard | 5 | 6.83 ms | No (see finding #1) |
-| View a document | 2 | 0.27 ms | No |
-| List issues | 3 | 4.93 ms | No |
-| Load sprint board | 5 | 2.11 ms | No |
-| Search content | 3 | 1.12 ms | No |
+| View a document | 2 | 0.08 ms | No |
+| List issues | 3 | 2.95 ms | No |
+| Load sprint board | 5 | 3.35 ms | No |
+| Search content | 3 | 2.00 ms | No |
 
 **Documents table indexes (13 total, 83 total in database):**
 
@@ -219,17 +223,17 @@ Two complementary approaches were combined:
 ### 3. Weaknesses and opportunities
 
 - `my-week` is not dominated by one slow SQL statement — it is a sequential-query composition problem where 7 queries run back-to-back per request.
-- `issues` contains the heaviest single query among the audited flows at 4.93 ms and degrades under concurrency.
+- The sprint board (`team/grid`) contains the heaviest single query at 3.35 ms — its `weekly_plan`/`weekly_retro` filter does `(properties->>'week_number')::int BETWEEN ...` with no functional index, forcing a row-by-row evaluation across all weekly docs in the workspace.
 - `isWorkspaceAdmin()` in `api/src/middleware/visibility.ts` runs `SELECT role FROM workspace_memberships WHERE workspace_id=$1 AND user_id=$2` on **every single protected API request** with no caching. This adds an uncounted DB round-trip to every flow above — the true query counts are each one higher than the table shows.
-- JSONB-expression-heavy filters on sprint and weekly planning queries force broader scans than necessary. There are no functional indexes on extracted JSONB fields in those flows (only `idx_documents_person_user_id` exists as a precedent for this pattern).
-- The sprint board depends on multi-join query paths that are moderate in cost today but will grow with data volume.
+- JSONB-expression-heavy filters on sprint and weekly planning queries force broader scans than necessary. There are no functional indexes on extracted JSONB fields in those flows (only `idx_documents_person_user_id` exists as a precedent for this pattern). This is the dominant source of single-query cost in the slowest flows.
+- `documents.title ILIKE 'pro%'` (search/mentions) runs at 2.00 ms — moderate, but a candidate for a trigram (`pg_trgm`) or full-text index if usage scales.
 
 ### 4. Ranked findings
 
 1. **High:** `isWorkspaceAdmin()` fires an uncached `SELECT` against `workspace_memberships` on every protected request. This is an implicit N+1 that adds a DB round-trip to every authenticated API call, compounding all latency numbers in Category 3. Source: `api/src/middleware/visibility.ts`. Fix: per-request memoization or a short-TTL in-memory cache keyed on `(workspace_id, user_id)`.
-2. **High:** The main page (`my-week`) performs 7 sequential queries per load, which compounds API latency despite each individual query being modest. Parallelising independent queries with `Promise.all` would reduce wall-clock time significantly.
-3. **High:** The issue list path contains the slowest measured DB query at 4.93 ms and becomes a scalability risk under higher concurrency (see Category 3).
-4. **Medium:** Missing functional indexes on JSONB-extracted fields in sprint and weekly planning queries cause unnecessary filtering work. The pattern already exists for `person` documents (`idx_documents_person_user_id`) and should be extended to sprint/retro property fields.
+2. **High:** Missing functional indexes on JSONB-extracted fields in sprint/weekly-plan and issue queries cause unnecessary full filters. `team/grid`'s `(properties->>'week_number')::int` filter is the heaviest single query (3.35 ms) and would be served by an index analogous to the existing `idx_documents_person_user_id`.
+3. **High:** The main page (`my-week`) performs 7 sequential queries per load, which compounds API latency despite each individual query being modest. Parallelising independent queries with `Promise.all` would reduce wall-clock time significantly.
+4. **Medium:** `GET /api/issues` degrades sharply under concurrency (P95 827 ms in Category 3) even though its individual query plan is healthy — the cost is in the route's full request path, not the SQL itself. Reducing redundant queries (per finding #1) and parallelising remaining ones will help.
 5. **Low:** No classic N+1 was detected in the five audited flows themselves — batching patterns are already helping in key places. The `isWorkspaceAdmin()` issue is a middleware-level concern, not a per-row loop.
 
 ---

@@ -10,57 +10,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { cn } from '@/lib/cn';
-
-// Use raw fetch for AI quality checks — these are non-critical background requests
-// that must NOT trigger session expiration redirects (apiGet/apiPost do that on 401).
-const API_URL = import.meta.env.VITE_API_URL ?? '';
-
-// CSRF token cache (shared with api.ts via module scope — but we maintain our own
-// to avoid importing the helpers that redirect on 401).
-let quietCsrfToken: string | null = null;
-
-async function getQuietCsrfToken(): Promise<string | null> {
-  if (quietCsrfToken) return quietCsrfToken;
-  try {
-    const res = await fetch(`${API_URL}/api/csrf-token`, { credentials: 'include' });
-    if (!res.ok) return null;
-    const data = await res.json();
-    quietCsrfToken = data.token;
-    return quietCsrfToken;
-  } catch {
-    return null;
-  }
-}
-
-async function quietGet(endpoint: string): Promise<Response> {
-  return fetch(`${API_URL}${endpoint}`, { credentials: 'include' });
-}
-
-async function quietPost(endpoint: string, body: object): Promise<Response> {
-  const token = await getQuietCsrfToken();
-  return fetch(`${API_URL}${endpoint}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { 'X-CSRF-Token': token } : {}),
-    },
-    credentials: 'include',
-    body: JSON.stringify(body),
-  });
-}
-
-async function quietPatch(endpoint: string, body: object): Promise<Response> {
-  const token = await getQuietCsrfToken();
-  return fetch(`${API_URL}${endpoint}`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { 'X-CSRF-Token': token } : {}),
-    },
-    credentials: 'include',
-    body: JSON.stringify(body),
-  });
-}
+import { quietGet, quietPost, quietPatch } from '@/lib/quietApi';
 
 interface PlanItemAnalysis {
   text: string;

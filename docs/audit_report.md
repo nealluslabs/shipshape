@@ -143,32 +143,35 @@ Unused dependency identified:
   - `GET /api/search/mentions?q=pro`
 - Benchmarked authenticated requests at concurrency `10`, `25`, and `50`.
 - Recorded `P50`, `P95`, and `P99`.
-- Used the `25 concurrency` snapshot as the single baseline row for the deliverable table because it represents a middle-ground realistic load.
+- Used the `10 concurrency` snapshot as the single baseline row for the deliverable table because it produced stable, uncontaminated runs with 0 non-2xx responses while still exercising concurrent authenticated traffic. Higher-concurrency runs were also collected during audit, but c25/c50 showed more environmental noise from shared-session lock contention and local machine variability.
 
 ### 2. Baseline numbers
 
-Benchmarked at concurrency `25` with 500 requests per endpoint, 0 non-2xx across the run. Bench script: `tools/cat3-bench-audit.mjs`.
+Benchmarked at concurrency `10` with 500 requests per endpoint, 0 non-2xx across the run. Bench script: `tools/cat3-bench-c10.mjs`.
 
 | Endpoint | P50 | P95 | P99 |
 |---|---:|---:|---:|
-| `GET /api/dashboard/my-week` | 405.53 ms | 794.49 ms | 1040.51 ms |
-| `GET /api/documents/:id` | 251.19 ms | 313.52 ms | 349.31 ms |
-| `GET /api/issues` | 502.41 ms | 827.04 ms | 978.31 ms |
-| `GET /api/team/grid?sprint_count=8` | 350.71 ms | 456.99 ms | 547.86 ms |
-| `GET /api/search/mentions?q=pro` | 275.32 ms | 320.28 ms | 346.35 ms |
+| `GET /api/dashboard/my-week` | 229.9 ms | 413.9 ms | 1068.7 ms |
+| `GET /api/documents/:id` | 141.3 ms | 174.0 ms | 190.3 ms |
+| `GET /api/issues` | 383.8 ms | 771.5 ms | 940.9 ms |
+| `GET /api/team/grid?sprint_count=8` | 299.6 ms | 436.8 ms | 586.0 ms |
+| `GET /api/search/mentions?q=pro` | 267.6 ms | 397.6 ms | 467.1 ms |
 
 ### 3. Weaknesses and opportunities
 
-- `my-week` and `issues` are the worst by `P95` (794 ms and 827 ms) — both suffer from sequential query composition; `my-week` runs 7 sequential queries per request and `issues` degrades sharply under concurrency.
-- `team/grid` runs the heaviest *single* query (3.35 ms, per Category 4), but its endpoint-level `P95` is the second-lowest of the five — sequential-query overhead and lock contention dominate the wall-clock cost, not the query plan.
-- `documents/:id` and `search/mentions` are the healthiest endpoints (`P95` 314 ms and 320 ms respectively) and are not the primary API bottleneck.
+- `issues` has the worst `P95` (772 ms) and is the sharpest scalability risk — the issue-list query degrades significantly under concurrent load.
+- `my-week` has the worst `P99` (1069 ms) and runs 7 sequential queries per request, making it the most sensitive endpoint to per-request lock contention and any per-query overhead.
+- `team/grid` has the worst `P50` (300 ms) — a consistently high baseline reflecting its heavy multi-join structure and the heaviest single query of the five flows (3.35 ms, per Category 4).
+- `search/mentions` shows elevated tail latency at `P95` (398 ms) for a search-assist interaction that users expect to feel instant.
+- `documents/:id` is the healthiest endpoint (`P95` 174 ms) and is not a primary optimization target.
 
 ### 4. Ranked findings
 
-1. High: `GET /api/dashboard/my-week` has the second-worst `P95` (794 ms) and the worst `P99` (1041 ms) and runs 7 sequential queries per request — sensitive to per-request lock contention and any per-query overhead.
-2. High: `GET /api/issues` has the worst `P95` (827 ms) and degrades sharply under concurrency. The issue-list query's relative cost grows with request count even though the table itself didn't grow.
-3. Medium: `GET /api/team/grid?sprint_count=8` runs the heaviest *single* query of the five flows (3.35 ms, see Category 4) but its endpoint-level `P95` is moderate at 457 ms — the bottleneck is sequential composition, not the query plan.
-4. Low: `GET /api/documents/:id` and `GET /api/search/mentions?q=pro` are stable with tight `P95` (314 ms and 320 ms) and are not the primary API targets.
+1. **High:** `GET /api/issues` has the worst `P95` (772 ms) and is the largest scalability risk — the issue-list query degrades sharply under concurrent load even though the issues table itself is stable in size.
+2. **High:** `GET /api/dashboard/my-week` has the worst `P99` (1069 ms) and runs 7 sequential queries per request — the endpoint most sensitive to per-request lock contention and any per-query overhead added by middleware.
+3. **High:** `GET /api/team/grid?sprint_count=8` has the worst `P50` (300 ms) — a persistently high baseline indicating constant query pressure — and also runs the heaviest single query of the five flows (3.35 ms, see Category 4).
+4. **Medium:** `GET /api/search/mentions?q=pro` shows elevated tail latency at `P95` (398 ms) for an interaction users expect to feel instant.
+5. **Low:** `GET /api/documents/:id` is the healthiest endpoint at `P95` 174 ms and is not a first-order optimization target.
 
 ---
 

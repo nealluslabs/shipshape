@@ -16,6 +16,16 @@ declare global {
   }
 }
 
+// In-process throttle for session last_activity writes.
+// Without this, every authenticated request issues
+//   UPDATE sessions SET last_activity = ... WHERE id = $session
+// causing all concurrent requests for the same session to serialize on the
+// same row's write lock — the dominant tail-latency contributor at c25+.
+// Throttling to once per minute eliminates the contention while keeping the
+// session alive well within SESSION_TIMEOUT_MS (15 minutes).
+const lastActivityWrites = new Map<string, number>();
+const LAST_ACTIVITY_THROTTLE_MS = 60 * 1000;
+
 // Hash a token for comparison
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -201,11 +211,19 @@ export async function authMiddleware(
       }
     }
 
-    // Update last activity
-    await pool.query(
-      'UPDATE sessions SET last_activity = $1 WHERE id = $2',
-      [now, sessionId]
-    );
+    // Update last activity (throttled per session to avoid row-lock contention).
+    // Set the marker BEFORE the await so concurrent requests on the same session
+    // observe it and skip — Node.js is single-threaded, so the synchronous set()
+    // is visible to every subsequent handler before the UPDATE resolves.
+    const nowMs = now.getTime();
+    const lastWriteMs = lastActivityWrites.get(sessionId) ?? 0;
+    if (nowMs - lastWriteMs >= LAST_ACTIVITY_THROTTLE_MS) {
+      lastActivityWrites.set(sessionId, nowMs);
+      await pool.query(
+        'UPDATE sessions SET last_activity = $1 WHERE id = $2',
+        [now, sessionId]
+      );
+    }
 
     // Refresh cookie with sliding expiration (throttled to avoid overhead)
     // Only refresh if more than 60 seconds since last activity

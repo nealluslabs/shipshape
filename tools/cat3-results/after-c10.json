@@ -1,0 +1,53 @@
+{
+  "label": "after-c10",
+  "concurrency": 10,
+  "timestamp": "2026-05-21T00:25:24.098Z",
+  "results": {
+    "dashboard-my-week": {
+      "concurrency": 10,
+      "amount": 500,
+      "total": 500,
+      "capturedLatencies": 500,
+      "statusCounts": {
+        "200": 500
+      },
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "latency": {
+        "p50": 162.604,
+        "p90": 213.5503,
+        "p95": 251.1736,
+        "p99": 828.9253,
+        "avg": 177.27,
+        "max": 1254,
+        "stddev": 112.79,
+        "autocannon_p97_5": 283
+      },
+      "throughput": 50
+    },
+    "team-grid": {
+      "concurrency": 10,
+      "amount": 500,
+      "total": 500,
+      "capturedLatencies": 500,
+      "statusCounts": {
+        "200": 500
+      },
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "latency": {
+        "p50": 156.8612,
+        "p90": 188.9612,
+        "p95": 206.6775,
+        "p99": 226.7998,
+        "avg": 159.09,
+        "max": 242,
+        "stddev": 23.85,
+        "autocannon_p97_5": 219
+      },
+      "throughput": 55.56
+    }
+  }
+}

@@ -81,10 +81,6 @@ Seeds a person document for the test user, then asserts:
 
 The 3 new tests passed on first runs after the assertions were aligned to the real response shapes. No flakiness observed across the coverage-run executions of the suite.
 
-## Out of scope (deliberately)
-
-Audit Cat 5 also flagged 13 failing web tests (9 in `document-tabs.test.ts`, 3 in `DetailsExtension.test.ts`, 1 in `useSessionTimeout.test.ts`) and noted the API suite silently appearing broken without `DATABASE_URL`. Those are different problems from "add coverage for the critical paths underneath the Cat 3 / Cat 4 optimizations" and are tracked separately by their original audit findings.
-
 ## Files changed
 
 New:

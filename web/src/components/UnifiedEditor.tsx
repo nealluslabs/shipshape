@@ -1,6 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Editor } from '@/components/Editor';
+
+// Lazy-load the editor (TipTap + Yjs + extensions + highlight.js languages).
+// All editor consumers go through UnifiedEditor or PersonEditor, so doing this
+// once here moves the entire editor subtree out of the main chunk.
+const Editor = lazy(() => import('@/components/Editor').then(m => ({ default: m.Editor })));
+
+// Skeleton sized to match the editor's content area so the page doesn't jump
+// while the lazy chunk is fetched.
+function EditorSkeleton() {
+  return (
+    <div className="flex flex-col h-full w-full animate-pulse">
+      <div className="h-12 bg-border/40 border-b border-border" />
+      <div className="flex-1 p-6 space-y-3">
+        <div className="h-6 w-2/3 bg-border/40 rounded" />
+        <div className="h-4 w-full bg-border/30 rounded" />
+        <div className="h-4 w-5/6 bg-border/30 rounded" />
+        <div className="h-4 w-3/4 bg-border/30 rounded" />
+      </div>
+    </div>
+  );
+}
 import { PropertiesPanel } from '@/components/sidebars/PropertiesPanel';
 import { WeeklyReviewSubNav } from '@/components/review/WeeklyReviewSubNav';
 import { useWeeklyReviewActions } from '@/hooks/useWeeklyReviewActions';
@@ -437,6 +457,7 @@ export function UnifiedEditor({
   }, [weeklyReviewState]);
 
   return (
+    <Suspense fallback={<EditorSkeleton />}>
     <Editor
       documentId={document.id}
       userName={user.name}
@@ -461,6 +482,7 @@ export function UnifiedEditor({
       aiScoringAnalysis={isWeeklyDoc ? aiScoringAnalysis : undefined}
       titleSuffix={titleSuffix}
     />
+    </Suspense>
   );
 }
 

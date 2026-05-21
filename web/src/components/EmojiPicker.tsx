@@ -1,6 +1,10 @@
-import { useState, useRef, useEffect } from 'react';
-import EmojiPicker, { Theme, EmojiClickData } from 'emoji-picker-react';
+import { useState, useRef, useEffect, lazy, Suspense } from 'react';
+import type { EmojiClickData, Theme } from 'emoji-picker-react';
 import { cn } from '@/lib/cn';
+
+// Lazy-load the heavy emoji-picker-react module (~409 kB) only when the picker
+// is opened. The trigger button still renders eagerly via the surrounding markup.
+const EmojiPicker = lazy(() => import('emoji-picker-react'));
 
 interface EmojiPickerPopoverProps {
   value?: string | null;
@@ -73,15 +77,26 @@ export function EmojiPickerPopover({ value, onChange, children, className }: Emo
                 Remove emoji
               </button>
             )}
-            <EmojiPicker
-              onEmojiClick={handleEmojiClick}
-              skinTonesDisabled={true}
-              theme={Theme.DARK}
-              height={350}
-              width={300}
-              searchPlaceholder="Search emoji..."
-              previewConfig={{ showPreview: false }}
-            />
+            <Suspense
+              fallback={
+                <div
+                  style={{ width: 300, height: 350 }}
+                  className="flex items-center justify-center text-sm text-muted"
+                >
+                  Loading…
+                </div>
+              }
+            >
+              <EmojiPicker
+                onEmojiClick={handleEmojiClick}
+                skinTonesDisabled={true}
+                theme={'dark' as Theme}
+                height={350}
+                width={300}
+                searchPlaceholder="Search emoji..."
+                previewConfig={{ showPreview: false }}
+              />
+            </Suspense>
           </div>
         </div>
       )}

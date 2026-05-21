@@ -1,6 +1,23 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Editor } from '@/components/Editor';
+
+// Lazy-load the editor — shares the chunk with UnifiedEditor's lazy import,
+// so navigating between editor surfaces reuses the cached module.
+const Editor = lazy(() => import('@/components/Editor').then(m => ({ default: m.Editor })));
+
+function EditorSkeleton() {
+  return (
+    <div className="flex flex-col h-full w-full animate-pulse">
+      <div className="h-12 bg-border/40 border-b border-border" />
+      <div className="flex-1 p-6 space-y-3">
+        <div className="h-6 w-2/3 bg-border/40 rounded" />
+        <div className="h-4 w-full bg-border/30 rounded" />
+        <div className="h-4 w-5/6 bg-border/30 rounded" />
+        <div className="h-4 w-3/4 bg-border/30 rounded" />
+      </div>
+    </div>
+  );
+}
 import { useAuth } from '@/hooks/useAuth';
 import { useDocuments } from '@/contexts/DocumentsContext';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
@@ -151,6 +168,7 @@ export function PersonEditorPage() {
   }
 
   return (
+    <Suspense fallback={<EditorSkeleton />}>
     <Editor
       documentId={id}
       userName={user?.name || 'Anonymous'}
@@ -177,6 +195,7 @@ export function PersonEditorPage() {
         />
       }
     />
+    </Suspense>
   );
 }
 

@@ -118,3 +118,49 @@ The route-level `isWorkspaceAdmin` query **no longer executes**. `getVisibilityC
 Baseline source: `docs/audit_report.md` — Category 4, per-flow query counts table.
 
 The removed query was an Index Scan costing ~0.55 ms and 2 buffer hits. At scale, eliminating one redundant DB round-trip per authenticated request compounds across every endpoint that is updated to pass `req.isAdmin`.
+
+---
+
+## Improvement #2: Functional indexes on JSONB-extracted fields
+
+### What was inefficient
+
+The heaviest single queries in the audited flows filtered on JSONB-extracted properties — `(properties->>'week_number')::int`, `(properties->>'person_id')::uuid`, and `(properties->>'assignee_id')::uuid` — with no functional indexes backing those extractions. PostgreSQL had to evaluate the expression for every row that matched the workspace + document_type filter, regardless of how selective the JSONB filter was.
+
+The pattern already existed for person documents (`idx_documents_person_user_id`, a functional index on `(properties->>'user_id')`). Extending it to weekly-plan / weekly-retro filtering and to issue assignment filtering closes the gap.
+
+### What changed
+
+**One migration added:** [api/src/db/migrations/038_jsonb_functional_indexes.sql](../api/src/db/migrations/038_jsonb_functional_indexes.sql)
+
+Three partial functional indexes:
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_documents_weekly_week_number
+  ON documents (((properties->>'week_number')::int))
+  WHERE document_type IN ('weekly_plan', 'weekly_retro');
+
+CREATE INDEX IF NOT EXISTS idx_documents_weekly_person_id
+  ON documents (((properties->>'person_id')::uuid))
+  WHERE document_type IN ('weekly_plan', 'weekly_retro');
+
+CREATE INDEX IF NOT EXISTS idx_documents_issue_assignee_id
+  ON documents (((properties->>'assignee_id')::uuid))
+  WHERE document_type = 'issue';
+```
+
+Each is `WHERE`-clause-partial so the index covers only the relevant document type — keeping the index small and limiting bloat.
+
+### Measured improvement
+
+`EXPLAIN ANALYZE` execution time (median of 5 runs each, same data volume as the audit baseline). Script: [api/src/db/scripts/cat4-explain.mjs](../api/src/db/scripts/cat4-explain.mjs).
+
+| Flow | Slowest Query — before | Slowest Query — after | Reduction |
+|---|---:|---:|---:|
+| my-week — assigned issues filter on `(properties->>'assignee_id')::uuid` | 1.40 ms | **0.67 ms** | **52%** |
+| team grid — weekly docs filter on `(properties->>'week_number')::int` | 3.35 ms | **2.47 ms** | **26%** |
+| List issues | 2.95 ms | 3.51 ms | flat (within run-to-run noise; not the targeted query) |
+| View a document | 0.08 ms | 0.10 ms | flat (no index applies) |
+| Search content (`title ILIKE`) | 2.00 ms | 2.39 ms | flat (no functional index for `ILIKE`) |
+
+The two queries the indexes targeted — both flagged in the audit's #2 High finding — show direct, large reductions. The remaining queries are within noise because no targeted index applies to their access patterns.

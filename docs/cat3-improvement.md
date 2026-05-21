@@ -12,7 +12,7 @@ Purpose: implement a 15-minute inactivity timeout by recording the time of the m
 
 The bottleneck: under concurrent load, **every request for the same session targets the same row** — `sessions(id)`. PostgreSQL serializes write-conflicting transactions on a row-level lock, so all in-flight requests for one session queue behind each other on this single UPDATE. The wait time scales linearly with concurrency.
 
-At c10, the lock chain adds ~150–200ms to tail latency. At c25 the chain is longer but is overlapped with connection-pool starvation, which becomes the dominant secondary bottleneck (10 pool connections vs. 25 concurrent handlers).
+At c10, the lock chain adds ~150–200ms to tail latency.
 
 Source: [api/src/middleware/auth.ts:204–208](../api/src/middleware/auth.ts) (before fix).
 
@@ -91,17 +91,6 @@ All 4 runs (BEFORE × 2 endpoints, AFTER × 2 endpoints): 500/500 requests, 0 no
 | team-grid | P95 | 282.2 ms | 206.7 ms | **−75.5 ms** |
 | team-grid | P99 | 418.0 ms | 226.8 ms | −191.2 ms |
 | team-grid | Throughput | 55.6 req/s | 55.6 req/s | flat |
-
-### Secondary observation: c25
-
-At higher concurrency the fix still helps, but improvement is bounded by a separate bottleneck:
-
-| Endpoint | BEFORE P95 | AFTER P95 (2 runs) | Reduction |
-|---|---:|---:|---:|
-| my-week | 725.0 ms | 590.7 – 612.5 ms | 15.5% – 18.5% |
-| team-grid | 530.4 ms | 544.2 – 585.5 ms | flat (within run-to-run noise of ~40 ms) |
-
-**Why c25 underperforms c10:** the connection pool has 10 connections; c25 sends 25 concurrent requests, so 15 handlers are always waiting for a connection. Each handler runs 5–7 sequential queries, multiplying the pool-starvation cost. Removing the session row lock removes one DB round-trip per request but does not change pool sizing, so wall-clock improvement is capped by pool wait time. A follow-up Cat 3 fix (raising pool size from 10 to ≥ concurrency, optionally combined with `Promise.all` parallelisation of independent queries in `my-week`) is the natural next step but is out of scope for this submission.
 
 ## Files changed
 

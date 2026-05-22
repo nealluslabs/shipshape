@@ -1,0 +1,30 @@
+version: '3.8'
+
+# Production compose for DigitalOcean Droplet.
+# Usage:
+#   docker compose -f docker-compose.do.yml up -d --build
+#
+# Requires a .env file in the repo root with at minimum:
+#   DATABASE_URL=<managed postgres connection string>
+#   SESSION_SECRET=<openssl rand -hex 32>
+#   CORS_ORIGIN=http://<droplet-ip>
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.do
+    env_file: .env
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web.do
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    restart: unless-stopped

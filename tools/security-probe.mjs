@@ -6,16 +6,28 @@
  *   node tools/security-probe.mjs [options]
  *   pnpm security:audit
  *
- * Options:
- *   --api-url   http://localhost:3000   (default)
- *   --web-url   http://localhost:5173   (default)
- *   --email     dev@ship.local          (default)
- *   --password  admin123                (default)
- *   --out       tools/security-results/probe-latest.md
+ * Options (CLI flag > env var > default):
+ *   --api-url   / API_URL          http://localhost:3000   (default)
+ *   --web-url   / WEB_URL          http://localhost:5173   (default)
+ *   --email     / PROBE_EMAIL      dev@ship.local          (default)
+ *   --password  / PROBE_PASSWORD   admin123                (default)
+ *   --out       (no env)           tools/security-results/probe-latest.md
  *               (Curated baseline doc docs/cat8-security-audit.md is regenerated
  *               from before.json via generate-cat8-audit-doc.mjs — the probe
  *               does NOT overwrite it.)
- *   --json      tools/security-results/probe.json
+ *   --json      (no env)           tools/security-results/probe.json
+ *
+ * Examples:
+ *   # local dev (defaults)
+ *   pnpm security:audit
+ *
+ *   # deployed staging (env vars)
+ *   API_URL=https://api.staging.example.com WEB_URL=https://app.staging.example.com \
+ *     PROBE_EMAIL=probe@staging PROBE_PASSWORD="$STAGING_PROBE_PW" \
+ *     pnpm security:audit
+ *
+ *   # one-off override on a local run (CLI flag wins over env)
+ *   pnpm security:audit --api-url http://localhost:3001
  *
  * The probe is SAFE:
  *   - Creates test data with a unique [probe-RUNID] prefix
@@ -32,19 +44,25 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 // ─── Args ────────────────────────────────────────────────────────────────────
+// Precedence: CLI flag > env var > localhost default.
+// Env vars let the same probe run unchanged locally or against a deployed
+// target (DigitalOcean staging, etc.) — set API_URL / WEB_URL / PROBE_EMAIL /
+// PROBE_PASSWORD on the runner and the defaults below stop applying.
 function parseArgs() {
   const args = process.argv.slice(2);
-  const get = (flag, def) => {
+  const get = (flag, envVar, def) => {
     const i = args.indexOf(flag);
-    return i !== -1 && args[i + 1] ? args[i + 1] : def;
+    if (i !== -1 && args[i + 1]) return args[i + 1];
+    if (envVar && process.env[envVar]) return process.env[envVar];
+    return def;
   };
   return {
-    apiUrl: get('--api-url', 'http://localhost:3000'),
-    webUrl: get('--web-url', 'http://localhost:5173'),
-    email:  get('--email',   'dev@ship.local'),
-    password: get('--password', 'admin123'),
-    out:    get('--out',    join(__dirname, 'security-results/probe-latest.md')),
-    json:   get('--json',   join(__dirname, 'security-results/probe.json')),
+    apiUrl:   get('--api-url',  'API_URL',        'http://localhost:3000'),
+    webUrl:   get('--web-url',  'WEB_URL',        'http://localhost:5173'),
+    email:    get('--email',    'PROBE_EMAIL',    'dev@ship.local'),
+    password: get('--password', 'PROBE_PASSWORD', 'admin123'),
+    out:      get('--out',      null,             join(__dirname, 'security-results/probe-latest.md')),
+    json:     get('--json',     null,             join(__dirname, 'security-results/probe.json')),
   };
 }
 

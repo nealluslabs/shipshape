@@ -486,7 +486,7 @@ export function IssueSidebar({
           <button
             onClick={onConvert}
             disabled={isConverting}
-            className="w-full rounded bg-accent/20 px-3 py-2 text-sm font-medium text-accent hover:bg-accent/30 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+            className="w-full rounded bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
           >
             {isConverting ? (
               <>

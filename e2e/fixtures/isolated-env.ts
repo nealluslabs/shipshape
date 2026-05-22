@@ -228,7 +228,10 @@ export const test = base.extend<
 
       // Use vite preview instead of vite dev - much lighter weight
       // We pass the API port via env var so vite.config.ts can set up the proxy
-      const proc = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', 'preview', '--port', String(port), '--strictPort'], {
+      const vitePkgPath = path.join(PROJECT_ROOT, 'web', 'node_modules', 'vite', 'package.json');
+      const vitePkg = JSON.parse(readFileSync(vitePkgPath, 'utf8'));
+      const viteBin = path.join(path.dirname(vitePkgPath), vitePkg.bin.vite);
+      const proc = spawn(process.execPath, [viteBin, 'preview', '--port', String(port), '--strictPort'], {
         cwd: path.join(PROJECT_ROOT, 'web'),
         env: {
           ...process.env,

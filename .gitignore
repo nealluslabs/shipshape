@@ -120,3 +120,5 @@ docs/week4-audit-report_codex.md
 
 # Cat 8 security probe latest-run output (before.json / after.json are the audited snapshots and are tracked)
 tools/security-results/probe.json
+tools/security-results/probe-latest.md
+tools/security-results/probe-latest.md

@@ -1,6 +1,6 @@
 {
-  "runId": "probe-20260521-97CR",
-  "timestamp": "2026-05-21T21:43:13.579Z",
+  "runId": "probe-20260522-ENQI",
+  "timestamp": "2026-05-21T23:10:13.366Z",
   "findings": [
     {
       "id": "AUTH-001",
@@ -55,12 +55,48 @@
       "title": "Session Cookie Security Flags",
       "category": "Authentication",
       "severity": "Medium",
-      "status": "WARN",
-      "description": "Session cookies should have HttpOnly, SameSite, and (in production) Secure flags.",
-      "reproduction": "Inspect Set-Cookie header on authenticated responses.",
-      "expected": "HttpOnly; SameSite=Strict; Secure (in prod)",
-      "actual": "HttpOnly=false SameSite=false Secure=false",
-      "evidence": "(no set-cookie on this endpoint)"
+      "status": "PASS",
+      "description": "Session cookies should have HttpOnly, SameSite, and (in production, where the cookie also gets Secure) prevent JS access, cross-site auto-attach, and plaintext transmission respectively.",
+      "reproduction": "POST /api/auth/login with valid credentials. Inspect Set-Cookie header (login is the canonical issue point).",
+      "expected": "HttpOnly; SameSite; Secure (in prod).",
+      "actual": "HttpOnly=true SameSite=true Secure=false",
+      "evidence": "session_id=9863ab2d940b5a7245b31d079511e39090212be090a24ecd6cbbf3f5290adbb2; Max-Age=900; Path=/; Expires=Thu, 21 May 2026 23:24:59 GMT; HttpOnly; SameSite=Strict"
+    },
+    {
+      "id": "AUTH-006",
+      "title": "Session Token Format / Length",
+      "category": "Authentication",
+      "severity": "Medium",
+      "status": "PASS",
+      "description": "Session tokens must be long and high-entropy enough that guessing or enumeration is impractical. The probe estimates Shannon entropy per character and multiplies by token length.",
+      "reproduction": "POST /api/auth/login, read session_id from Set-Cookie. Compute length and entropy bits.",
+      "expected": "Length ≥ 24 chars and estimated entropy ≥ 96 bits.",
+      "actual": "length=64 estimatedEntropyBits=243.5 verdict=strong",
+      "evidence": "session_id length=64 entropy≈244bits sample=9863ab2d940b…"
+    },
+    {
+      "id": "AUTH-007",
+      "title": "Session Expiry Policy",
+      "category": "Authentication",
+      "severity": "Medium",
+      "status": "PASS",
+      "description": "Session cookies should expire to limit the lifetime of stolen credentials. A cookie with no Max-Age/Expires is a \"session cookie\" in the browser sense (cleared on close) but often persists for the whole user session — explicit Max-Age is preferred.",
+      "reproduction": "Inspect Max-Age / Expires on session Set-Cookie from /api/auth/login.",
+      "expected": "Finite Max-Age or Expires; typical value ≤ 30 days.",
+      "actual": "hasFiniteExpiry=true maxAgeSeconds=900 within30Days=true",
+      "evidence": "Max-Age=900 Expires=Thu, 21 May 2026 23:24:59 GMT"
+    },
+    {
+      "id": "AUTH-008",
+      "title": "Privilege Escalation — Admin Routes",
+      "category": "Authentication",
+      "severity": "High",
+      "status": "PASS",
+      "description": "Admin-only routes must enforce authorization server-side, ignore client-supplied role headers, and reject unauthenticated callers. The probe verifies (a) unauth → 401/403, (b) admin session works, (c) role-spoofing headers do not change behavior.",
+      "reproduction": "GET /api/admin/credentials three ways: (1) no session, (2) admin session, (3) admin session + tampered x-role:guest / x-acting-as headers.",
+      "expected": "Unauth → 401/403. Admin → 2xx (or another non-401). Tampered headers ignored (same status as plain admin call).",
+      "actual": "noSession=401 adminSession=200 tamperedHeaders=200",
+      "evidence": "noSession=401 admin=200 tampered=200"
     },
     {
       "id": "HDR-001",
@@ -96,7 +132,7 @@
       "reproduction": "Inspect RateLimit-* headers on /api/csrf-token. Perform 12-request burst and observe remaining.",
       "expected": "RateLimit headers present; limit should be low enough to prevent scraping.",
       "actual": "Limit: 10000 Policy: 10000;w=60 Remaining after burst: 10000 Status after burst: 200",
-      "evidence": "limit=10000 remaining=9989 policy=10000;w=60 burstMs=141 postBurstStatus=200"
+      "evidence": "limit=10000 remaining=9986 policy=10000;w=60 burstMs=158 postBurstStatus=200"
     },
     {
       "id": "HDR-004",
@@ -120,7 +156,7 @@
       "reproduction": "POST /api/documents with title containing <script> tag. GET the created document and inspect stored title.",
       "expected": "Script tags stripped or HTML-encoded before storage.",
       "actual": "Raw <script> tag stored verbatim. Browser execution depends on rendering context.",
-      "evidence": "stored title: \"[probe-20260521-97CR] <script>alert('xss-probe-20260521-97CR')</script>\""
+      "evidence": "stored title: \"[probe-20260522-ENQI] <script>alert('xss-probe-20260522-ENQI')</script>\""
     },
     {
       "id": "INPUT-002",
@@ -156,43 +192,7 @@
       "reproduction": "GET /api/search/mentions?q=<script>alert('xss')</script>. Inspect response body.",
       "expected": "Script tag absent or HTML-encoded in response.",
       "actual": "Script tag reflected verbatim in response body.",
-      "evidence": "{\"people\":[],\"documents\":[{\"id\":\"ed21f546-944d-4f9b-a964-19a11abb4918\",\"title\":\"[probe-20260521-97CR] <script>alert('xss-probe-20260521-97CR')</script>\",\"document_type\":\"wiki\",\"visibility\":\"workspace\""
-    },
-    {
-      "id": "WS-001",
-      "title": "Unauthenticated /events WebSocket Connection",
-      "category": "WebSocket",
-      "severity": "Medium",
-      "status": "PASS",
-      "description": "/events WebSocket correctly refused unauthenticated connection.",
-      "reproduction": "Connect to ws://localhost:3000/events without Cookie header.",
-      "expected": "Connection refused or immediately closed.",
-      "actual": "Connection closed with code 1006.",
-      "evidence": "close code=1006"
-    },
-    {
-      "id": "WS-002",
-      "title": "WebSocket Malformed Message Handling",
-      "category": "WebSocket",
-      "severity": "Medium",
-      "status": "INFO",
-      "description": "Authenticated WebSocket connection sent malformed binary and text messages. Server should ignore gracefully, close the connection, or reject with a clear error code. The probe verifies the server does not crash (probe continues to subsequent checks).",
-      "reproduction": "1. Authenticate. 2. Connect to ws://localhost:3000/events. 3. Send 4 malformed payloads (random bytes, empty buffer, unknown JSON type, 64KB binary).",
-      "expected": "Server closes connection cleanly or ignores; does not crash.",
-      "actual": "Sent 4 malformed payloads. Connection stayed open for all. Server did not crash.",
-      "evidence": "random bytes, empty message, unknown text message, large payload (64KB)"
-    },
-    {
-      "id": "WS-003",
-      "title": "Collaboration WebSocket Access Control",
-      "category": "WebSocket",
-      "severity": "Medium",
-      "status": "INFO",
-      "description": "Collaboration WebSocket close code observed for non-existent document.",
-      "reproduction": "Connect to ws://localhost:3000/collaboration/doc-non-existent-1779399784022 with valid session cookie but for a non-existent doc ID.",
-      "expected": "Server closes with auth/access code (4401/4403).",
-      "actual": "Connection closed with code 1006.",
-      "evidence": "close code=1006"
+      "evidence": "{\"people\":[],\"documents\":[{\"id\":\"5460f96b-2163-42d2-b489-0eb08aedd9a3\",\"title\":\"[probe-20260522-ENQI] <script>alert('xss-probe-20260522-ENQI')</script>\",\"document_type\":\"wiki\",\"visibility\":\"workspace\""
     },
     {
       "id": "DEP-001",
@@ -313,7 +313,85 @@
       "expected": "Patched version installed.",
       "actual": "Severity: high. CVE: CVE-2026-29045",
       "evidence": "recommendation: Upgrade to version 4.12.4 or later"
+    },
+    {
+      "id": "WS-001",
+      "title": "Unauthenticated /events WebSocket Connection",
+      "category": "WebSocket",
+      "severity": "Medium",
+      "status": "PASS",
+      "description": "/events WebSocket correctly refused unauthenticated connection.",
+      "reproduction": "Connect to ws://localhost:3000/events without Cookie header.",
+      "expected": "Connection refused or immediately closed.",
+      "actual": "Connection closed with code 1006.",
+      "evidence": "close code=1006"
+    },
+    {
+      "id": "WS-002",
+      "title": "WebSocket Malformed Message Handling",
+      "category": "WebSocket",
+      "severity": "Medium",
+      "status": "INFO",
+      "description": "Authenticated WebSocket connection sent malformed binary and text messages. Server should ignore gracefully, close the connection, or reject with a clear error code. The probe verifies the server does not crash (probe continues to subsequent checks).",
+      "reproduction": "1. Authenticate. 2. Connect to ws://localhost:3000/events. 3. Send 4 malformed payloads (random bytes, empty buffer, unknown JSON type, 64KB binary).",
+      "expected": "Server closes connection cleanly or ignores; does not crash.",
+      "actual": "Sent 4 malformed payloads. Connection stayed open for all. Server did not crash.",
+      "evidence": "random bytes, empty message, unknown text message, large payload (64KB)"
+    },
+    {
+      "id": "WS-003",
+      "title": "Collaboration WebSocket Access Control",
+      "category": "WebSocket",
+      "severity": "Medium",
+      "status": "INFO",
+      "description": "Collaboration WebSocket close code observed for non-existent document.",
+      "reproduction": "Connect to ws://localhost:3000/collaboration/doc-non-existent-1779405009530 with valid session cookie but for a non-existent doc ID.",
+      "expected": "Server closes with auth/access code (4401/4403).",
+      "actual": "Connection closed with code 1006.",
+      "evidence": "close code=1006"
+    },
+    {
+      "id": "WS-004",
+      "title": "Authenticated Collaboration — Malformed Payload Resilience",
+      "category": "WebSocket",
+      "severity": "Medium",
+      "status": "FAIL",
+      "description": "After sending random bytes, an unknown JSON message type, and 1MB/4MB binary blobs to an authenticated /collaboration/:doc room, the API must remain up (no crash, no hang).",
+      "reproduction": "Authenticate, POST a doc, open ws://localhost:3000/collaboration/0b300f84-860e-4e81-a6f8-c6d889501e95, send 4 hostile payloads (random bytes, unknown type, 1MB, 4MB), then GET /health.",
+      "expected": "API responds 200 to /health after the burst.",
+      "actual": "opened=true sent=[unknown text type, oversized 1MB binary, oversized 4MB binary, random bytes] closed=true closeCode=1006 apiAliveAfter=false",
+      "evidence": "payloads=4 closeCode=1006 alive=false"
+    },
+    {
+      "id": "WS-005",
+      "title": "Authenticated Collaboration — Oversized Payload Rejection",
+      "category": "WebSocket",
+      "severity": "Medium",
+      "status": "INFO",
+      "description": "WebSocket servers should bound message size to prevent memory exhaustion. Code 1009 = \"message too big\" is the canonical signal. Accepting multi-MB binary frames silently is not necessarily a vuln but is worth recording.",
+      "reproduction": "Send 1MB and 4MB binary frames to ws://localhost:3000/collaboration/0b300f84-860e-4e81-a6f8-c6d889501e95.",
+      "expected": "Close code 1009/1011/4xxx after oversized frame, OR documented size limit.",
+      "actual": "closed=true closeCode=1006 verdict=accepted-or-unclear",
+      "evidence": "closeCode=1006"
+    },
+    {
+      "id": "WS-006",
+      "title": "Authenticated Collaboration — Unknown Message Type Handling",
+      "category": "WebSocket",
+      "severity": "Low",
+      "status": "INFO",
+      "description": "Unknown WebSocket message types in the collaboration room should be ignored silently (Yjs/y-websocket convention).",
+      "reproduction": "Send {\"type\":\"collab.unknown_xyz\", ...} JSON over ws://localhost:3000/collaboration/0b300f84-860e-4e81-a6f8-c6d889501e95 after sync.",
+      "expected": "Connection remains open (or closes only with normal codes 1000/1005).",
+      "actual": "sentUnknownType=true closedDuringBurst=true closeCode=1006",
+      "evidence": "unknown-type send=true closeCode=1006"
     }
   ],
-  "uncleaned": []
+  "uncleaned": [
+    {
+      "type": "document",
+      "id": "0b300f84-860e-4e81-a6f8-c6d889501e95",
+      "label": "WS collab probe doc"
+    }
+  ]
 }

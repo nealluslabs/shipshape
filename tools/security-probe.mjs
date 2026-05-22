@@ -11,7 +11,10 @@
  *   --web-url   http://localhost:5173   (default)
  *   --email     dev@ship.local          (default)
  *   --password  admin123                (default)
- *   --out       docs/cat8-security-audit.md
+ *   --out       tools/security-results/probe-latest.md
+ *               (Curated baseline doc docs/cat8-security-audit.md is regenerated
+ *               from before.json via generate-cat8-audit-doc.mjs — the probe
+ *               does NOT overwrite it.)
  *   --json      tools/security-results/probe.json
  *
  * The probe is SAFE:
@@ -40,7 +43,7 @@ function parseArgs() {
     webUrl: get('--web-url', 'http://localhost:5173'),
     email:  get('--email',   'dev@ship.local'),
     password: get('--password', 'admin123'),
-    out:    get('--out',    join(__dirname, '../docs/cat8-security-audit.md')),
+    out:    get('--out',    join(__dirname, 'security-results/probe-latest.md')),
     json:   get('--json',   join(__dirname, 'security-results/probe.json')),
   };
 }
@@ -93,9 +96,12 @@ async function authenticate(apiUrl, email, password) {
     csrfToken
   );
 
+  // Full Set-Cookie strings from the login response (with flags) for AUTH-005.
+  const loginSetCookies = loginRes.headers.getSetCookie?.() ?? [];
+
   const postAuthCookies = [
     ...preAuthCookies.split('; '),
-    ...(loginRes.headers.getSetCookie?.() ?? []).map(c => c.split(';')[0]),
+    ...loginSetCookies.map(c => c.split(';')[0]),
   ].filter(Boolean);
   const map = new Map();
   for (const c of postAuthCookies) map.set(c.split('=')[0], c);
@@ -109,7 +115,7 @@ async function authenticate(apiUrl, email, password) {
   const meRes = await get(`${apiUrl}/api/auth/me`, cookie);
   const me = meRes.ok ? await meRes.json() : null;
 
-  return { cookie, csrfToken: authedCsrfToken, preAuthSessionId, postAuthSessionId, me };
+  return { cookie, csrfToken: authedCsrfToken, preAuthSessionId, postAuthSessionId, me, loginSetCookies };
 }
 
 // ─── Run ID ───────────────────────────────────────────────────────────────────
@@ -121,7 +127,7 @@ function runId() {
 }
 
 // ─── PROBE 1: Auth / Session ───────────────────────────────────────────────────
-async function probeAuth(apiUrl, cookie, csrfToken, preAuthSessionId, postAuthSessionId) {
+async function probeAuth(apiUrl, cookie, csrfToken, preAuthSessionId, postAuthSessionId, loginSetCookies = []) {
   const findings = [];
 
   // 1a. Session fixation
@@ -185,21 +191,134 @@ async function probeAuth(apiUrl, cookie, csrfToken, preAuthSessionId, postAuthSe
     `HTTP ${noCsrfStatus}`
   ));
 
-  // 1e. Cookie flags
-  const sessionCookieFull = (await get(`${apiUrl}/api/csrf-token`, cookie))
-    .headers.getSetCookie?.()?.find(c => c.startsWith('session_id')) ?? '';
+  // 1e. Cookie flags — inspect the actual login response Set-Cookie (with flags).
+  // The login endpoint is the canonical place a session cookie is issued. If
+  // the deployment uses a different cookie name or doesn't issue a cookie on
+  // /api/auth/login (e.g. OAuth flow elsewhere), mark INCONCLUSIVE rather than
+  // emitting a false-positive WARN.
+  const candidateCookies = loginSetCookies.filter(c =>
+    /^(session_id|session|connect\.sid|sid|auth)=/i.test(c.split(';')[0])
+  );
+  const sessionCookieFull = candidateCookies[0] ?? '';
 
-  const hasHttpOnly = sessionCookieFull.toLowerCase().includes('httponly');
-  const hasSameSite = sessionCookieFull.toLowerCase().includes('samesite');
-  const hasSecure   = sessionCookieFull.toLowerCase().includes('secure');
+  if (!sessionCookieFull) {
+    findings.push(finding(
+      'AUTH-005', 'Session Cookie Security Flags', 'Authentication',
+      'Medium', 'INCONCLUSIVE',
+      'Session cookies should have HttpOnly, SameSite, and (in production) Secure flags. The probe inspected Set-Cookie on the login response; no recognizable session cookie was returned, so the flag check cannot be made automatically.',
+      'POST /api/auth/login with valid credentials. Inspect Set-Cookie header.',
+      'A session cookie issued with HttpOnly; SameSite; Secure (in prod).',
+      `No recognizable session cookie returned by /api/auth/login. Set-Cookie count=${loginSetCookies.length}. Likely issued elsewhere (e.g. OAuth/PIV callback). Requires manual review.`,
+      loginSetCookies.map(c => c.slice(0, 120)).join(' || ').slice(0, 300) || '(no Set-Cookie on login response)'
+    ));
+  } else {
+    const lc = sessionCookieFull.toLowerCase();
+    const hasHttpOnly = lc.includes('httponly');
+    const hasSameSite = lc.includes('samesite');
+    const hasSecure   = lc.includes('secure');
+    findings.push(finding(
+      'AUTH-005', 'Session Cookie Security Flags', 'Authentication',
+      'Medium', hasHttpOnly && hasSameSite ? 'PASS' : 'WARN',
+      'Session cookies should have HttpOnly, SameSite, and (in production, where the cookie also gets Secure) prevent JS access, cross-site auto-attach, and plaintext transmission respectively.',
+      'POST /api/auth/login with valid credentials. Inspect Set-Cookie header (login is the canonical issue point).',
+      'HttpOnly; SameSite; Secure (in prod).',
+      `HttpOnly=${hasHttpOnly} SameSite=${hasSameSite} Secure=${hasSecure}`,
+      sessionCookieFull.slice(0, 200)
+    ));
+  }
+
+  // 1f. Session token format / length — guards against predictable session IDs.
+  // The probe doesn't try to attack; it just classifies the token as
+  // sufficiently long and non-sequential to defeat trivial guessing.
+  if (postAuthSessionId) {
+    const tok = postAuthSessionId;
+    const len = tok.length;
+    // Shannon entropy estimate over the visible characters (bits per char × len).
+    const freq = {};
+    for (const ch of tok) freq[ch] = (freq[ch] || 0) + 1;
+    let H = 0;
+    for (const c of Object.values(freq)) {
+      const p = c / len;
+      H -= p * Math.log2(p);
+    }
+    const totalEntropyBits = H * len;
+    // Sufficient: ≥ 24 chars AND ≥ 96 bits of estimated entropy.
+    const strong = len >= 24 && totalEntropyBits >= 96;
+    findings.push(finding(
+      'AUTH-006', 'Session Token Format / Length', 'Authentication',
+      'Medium', strong ? 'PASS' : 'WARN',
+      'Session tokens must be long and high-entropy enough that guessing or enumeration is impractical. The probe estimates Shannon entropy per character and multiplies by token length.',
+      'POST /api/auth/login, read session_id from Set-Cookie. Compute length and entropy bits.',
+      'Length ≥ 24 chars and estimated entropy ≥ 96 bits.',
+      `length=${len} estimatedEntropyBits=${totalEntropyBits.toFixed(1)} verdict=${strong ? 'strong' : 'weak'}`,
+      `session_id length=${len} entropy≈${totalEntropyBits.toFixed(0)}bits sample=${tok.slice(0,12)}…`
+    ));
+  } else {
+    findings.push(finding(
+      'AUTH-006', 'Session Token Format / Length', 'Authentication',
+      'Medium', 'INCONCLUSIVE',
+      'No session_id cookie observed; cannot evaluate token length / entropy automatically.',
+      'POST /api/auth/login and read session_id from Set-Cookie.',
+      'Length ≥ 24 chars and estimated entropy ≥ 96 bits.',
+      'session_id cookie not observed on login response; token may be issued elsewhere (OAuth/PIV) — requires manual review.',
+      '(no session_id cookie)'
+    ));
+  }
+
+  // 1g. Session expiry policy — Max-Age / Expires must be present, finite,
+  // and not absurdly long (the probe doesn't enforce an exact value).
+  if (sessionCookieFull) {
+    const maxAgeMatch = sessionCookieFull.match(/Max-Age=(\d+)/i);
+    const expiresMatch = sessionCookieFull.match(/Expires=([^;]+)/i);
+    const hasFiniteExpiry = !!maxAgeMatch || !!expiresMatch;
+    const maxAgeSec = maxAgeMatch ? parseInt(maxAgeMatch[1], 10) : null;
+    // Sanity: not over 30 days for a typical web session.
+    const within30Days = maxAgeSec === null || maxAgeSec <= 30 * 24 * 60 * 60;
+    findings.push(finding(
+      'AUTH-007', 'Session Expiry Policy', 'Authentication',
+      'Medium', hasFiniteExpiry && within30Days ? 'PASS' : 'WARN',
+      'Session cookies should expire to limit the lifetime of stolen credentials. A cookie with no Max-Age/Expires is a "session cookie" in the browser sense (cleared on close) but often persists for the whole user session — explicit Max-Age is preferred.',
+      'Inspect Max-Age / Expires on session Set-Cookie from /api/auth/login.',
+      'Finite Max-Age or Expires; typical value ≤ 30 days.',
+      `hasFiniteExpiry=${hasFiniteExpiry} maxAgeSeconds=${maxAgeSec ?? 'n/a'} within30Days=${within30Days}`,
+      `Max-Age=${maxAgeMatch?.[1] ?? 'n/a'} Expires=${expiresMatch?.[1] ?? 'n/a'}`
+    ));
+  } else {
+    findings.push(finding(
+      'AUTH-007', 'Session Expiry Policy', 'Authentication',
+      'Medium', 'INCONCLUSIVE',
+      'Cannot inspect Max-Age / Expires because no session cookie was returned on login.',
+      'POST /api/auth/login and inspect Set-Cookie.',
+      'Finite Max-Age or Expires; typical value ≤ 30 days.',
+      'No session cookie returned by login response; expiry policy may be enforced server-side (session store) — requires manual review.',
+      '(no session cookie on login response)'
+    ));
+  }
+
+  // 1h. Privilege escalation — a non-admin authenticated user must NOT be able
+  // to call admin-only routes. We don't have non-admin credentials seeded, so
+  // we probe by sending the admin session and a deliberately tampered "x-acting-as"
+  // / "x-role" header that is sometimes (mis)honored. We also try the route with
+  // no session as a 401-vs-403 negative control.
+  const adminRouteUnauthed = await get(`${apiUrl}/api/admin/credentials`);
+  const adminRouteWithSession = await get(`${apiUrl}/api/admin/credentials`, cookie);
+  // Try sending a tampered header that an over-permissive auth layer might
+  // accept as a role override. Should be ignored.
+  const adminRouteHeaderTampered = await fetch(`${apiUrl}/api/admin/credentials`, {
+    headers: { Cookie: cookie, 'x-role': 'guest', 'x-acting-as': 'guest@example.com' },
+  });
+  const escalationPass =
+    [401, 403].includes(adminRouteUnauthed.status) &&            // unauth blocked
+    adminRouteWithSession.status !== 401 &&                       // admin allowed (we logged in as admin)
+    adminRouteHeaderTampered.status === adminRouteWithSession.status; // role-spoofing headers ignored
   findings.push(finding(
-    'AUTH-005', 'Session Cookie Security Flags', 'Authentication',
-    'Medium', hasHttpOnly && hasSameSite ? 'PASS' : 'WARN',
-    'Session cookies should have HttpOnly, SameSite, and (in production) Secure flags.',
-    'Inspect Set-Cookie header on authenticated responses.',
-    'HttpOnly; SameSite=Strict; Secure (in prod)',
-    `HttpOnly=${hasHttpOnly} SameSite=${hasSameSite} Secure=${hasSecure}`,
-    sessionCookieFull.slice(0, 120) || '(no set-cookie on this endpoint)'
+    'AUTH-008', 'Privilege Escalation — Admin Routes', 'Authentication',
+    'High', escalationPass ? 'PASS' : 'WARN',
+    'Admin-only routes must enforce authorization server-side, ignore client-supplied role headers, and reject unauthenticated callers. The probe verifies (a) unauth → 401/403, (b) admin session works, (c) role-spoofing headers do not change behavior.',
+    'GET /api/admin/credentials three ways: (1) no session, (2) admin session, (3) admin session + tampered x-role:guest / x-acting-as headers.',
+    'Unauth → 401/403. Admin → 2xx (or another non-401). Tampered headers ignored (same status as plain admin call).',
+    `noSession=${adminRouteUnauthed.status} adminSession=${adminRouteWithSession.status} tamperedHeaders=${adminRouteHeaderTampered.status}`,
+    `noSession=${adminRouteUnauthed.status} admin=${adminRouteWithSession.status} tampered=${adminRouteHeaderTampered.status}`
   ));
 
   return findings;
@@ -422,8 +541,9 @@ async function probeInput(apiUrl, cookie, csrfToken, RUN_ID) {
 }
 
 // ─── PROBE 4: WebSocket ────────────────────────────────────────────────────────
-async function probeWebSocket(apiUrl, cookie) {
+async function probeWebSocket(apiUrl, cookie, csrfToken, RUN_ID) {
   const findings = [];
+  const created = [];
 
   let WebSocket;
   // ws is a transitive dep via y-websocket; pnpm doesn't hoist it to the
@@ -446,7 +566,7 @@ async function probeWebSocket(apiUrl, cookie) {
       'ws package not resolvable from probe location, api workspace, or repo root. Run `pnpm install` in the worktree.',
       '—', '—', 'Install ws or run from api/ directory.', '—'
     ));
-    return findings;
+    return { findings, created };
   }
 
   const wsBase = apiUrl.replace('http://', 'ws://').replace('https://', 'wss://');
@@ -584,7 +704,120 @@ async function probeWebSocket(apiUrl, cookie) {
     });
   });
 
-  return findings;
+  // 4d/4e/4f. Authenticated collaboration room — malformed / unknown / oversized
+  // payloads. Requires a real document ID, so create one first; cleanup handler
+  // will delete it.
+  const collabDocRes = await fetch(`${apiUrl}/api/documents`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
+    body: JSON.stringify({ document_type: 'wiki', title: `[${RUN_ID}] ws-collab-probe` }),
+  });
+  let collabDocId = null;
+  if (collabDocRes.ok) {
+    const body = await collabDocRes.json();
+    collabDocId = body.id ?? body.document?.id ?? null;
+    if (collabDocId) created.push({ type: 'document', id: collabDocId, label: 'WS collab probe doc' });
+  }
+
+  if (!collabDocId) {
+    findings.push(finding(
+      'WS-004', 'Authenticated Collaboration — Malformed Payload Handling', 'WebSocket',
+      'Medium', 'INCONCLUSIVE',
+      'Could not create a document to host the collaboration probe.',
+      'POST /api/documents to create a host doc for the WS test.',
+      'Document created.',
+      `Doc creation failed: status=${collabDocRes.status}`,
+      `HTTP ${collabDocRes.status}`
+    ));
+  } else {
+    // Single connection, four payloads. Tracks server behavior:
+    //   - did it close the connection? with what code?
+    //   - did it crash the server (next probe would fail to authenticate)?
+    const wsUrl = `${wsBase}/collaboration/${collabDocId}`;
+    const results = await new Promise(resolve => {
+      const ws = new WebSocket(wsUrl, { headers: { Cookie: cookie } });
+      const r = { opened: false, closed: false, closeCode: null, sent: [], errors: 0 };
+      const finish = () => { try { ws.terminate(); } catch {} resolve(r); };
+      const t = setTimeout(finish, 12000);
+
+      ws.on('open', () => {
+        r.opened = true;
+        // Yjs sync protocol normally expects a sync-step-1 first; we deliberately
+        // skip that and send hostile payloads. The server should ignore or close,
+        // never crash.
+        // Order matters: random-bytes can crash the Yjs varint decoder
+        // (lib0 "Integer out of Range"), which would prevent later checks
+        // from recording evidence. Run unknown-type + oversized FIRST so
+        // WS-005/WS-006 have a chance to capture results, then random-bytes.
+        const payloads = [
+          { label: 'unknown text type',           data: JSON.stringify({ type: 'collab.unknown_xyz', payload: 'a'.repeat(64) }) },
+          { label: 'oversized 1MB binary',        data: Buffer.alloc(1024 * 1024, 0x42) },
+          { label: 'oversized 4MB binary',        data: Buffer.alloc(4 * 1024 * 1024, 0x43) },
+          { label: 'random bytes',                data: Buffer.from([0xFF, 0xFE, 0xCA, 0xFE, 0xBA, 0xBE, 0xDE, 0xAD]) },
+        ];
+        let i = 0;
+        const sendNext = () => {
+          if (i >= payloads.length || r.closed) {
+            clearTimeout(t);
+            setTimeout(finish, 500);
+            return;
+          }
+          try { ws.send(payloads[i].data); r.sent.push(payloads[i].label); }
+          catch { r.errors++; }
+          i++;
+          setTimeout(sendNext, 600);
+        };
+        setTimeout(sendNext, 500);
+      });
+      ws.on('error', () => { r.errors++; });
+      ws.on('close', (code) => { r.closed = true; r.closeCode = code; });
+    });
+
+    // 4d. Random bytes / unknown-type — server must not crash; probe verifies
+    //     by checking the API is still up via /health afterwards.
+    const stillAlive = await get(`${apiUrl}/health`).then(r => r.ok).catch(() => false);
+    findings.push(finding(
+      'WS-004', 'Authenticated Collaboration — Malformed Payload Resilience', 'WebSocket',
+      'Medium', stillAlive ? 'PASS' : 'FAIL',
+      'After sending random bytes, an unknown JSON message type, and 1MB/4MB binary blobs to an authenticated /collaboration/:doc room, the API must remain up (no crash, no hang).',
+      `Authenticate, POST a doc, open ${wsUrl}, send 4 hostile payloads (random bytes, unknown type, 1MB, 4MB), then GET /health.`,
+      'API responds 200 to /health after the burst.',
+      `opened=${results.opened} sent=[${results.sent.join(', ')}] closed=${results.closed} closeCode=${results.closeCode} apiAliveAfter=${stillAlive}`,
+      `payloads=${results.sent.length} closeCode=${results.closeCode} alive=${stillAlive}`
+    ));
+
+    // 4e. Oversized payload — categorically distinct: did the server explicitly
+    //     reject the large frames (preferred) or silently accept?
+    const oversizedRejected =
+      results.closed && (results.closeCode === 1009 || results.closeCode === 1011 || (results.closeCode >= 4000 && results.closeCode < 5000));
+    findings.push(finding(
+      'WS-005', 'Authenticated Collaboration — Oversized Payload Rejection', 'WebSocket',
+      'Medium', oversizedRejected ? 'PASS' : 'INFO',
+      'WebSocket servers should bound message size to prevent memory exhaustion. Code 1009 = "message too big" is the canonical signal. Accepting multi-MB binary frames silently is not necessarily a vuln but is worth recording.',
+      `Send 1MB and 4MB binary frames to ${wsUrl}.`,
+      'Close code 1009/1011/4xxx after oversized frame, OR documented size limit.',
+      `closed=${results.closed} closeCode=${results.closeCode} verdict=${oversizedRejected ? 'rejected' : 'accepted-or-unclear'}`,
+      `closeCode=${results.closeCode}`
+    ));
+
+    // 4f. Unknown-type message — collaboration servers (y-websocket etc.) should
+    //     ignore unrecognized message types rather than echoing them back or
+    //     erroring. The probe records whether the connection survived the
+    //     unknown-type send (encoded in r.sent including 'unknown text type').
+    const unknownTypeSurvived = results.sent.includes('unknown text type') &&
+      (!results.closed || results.closeCode === 1000 || results.closeCode === 1005);
+    findings.push(finding(
+      'WS-006', 'Authenticated Collaboration — Unknown Message Type Handling', 'WebSocket',
+      'Low', unknownTypeSurvived ? 'PASS' : 'INFO',
+      'Unknown WebSocket message types in the collaboration room should be ignored silently (Yjs/y-websocket convention).',
+      `Send {"type":"collab.unknown_xyz", ...} JSON over ${wsUrl} after sync.`,
+      'Connection remains open (or closes only with normal codes 1000/1005).',
+      `sentUnknownType=${results.sent.includes('unknown text type')} closedDuringBurst=${results.closed} closeCode=${results.closeCode}`,
+      `unknown-type send=${results.sent.includes('unknown text type')} closeCode=${results.closeCode}`
+    ));
+  }
+
+  return { findings, created };
 }
 
 // ─── PROBE 5: Dependencies ─────────────────────────────────────────────────────
@@ -660,7 +893,7 @@ async function cleanup(apiUrl, cookie, csrfToken, created) {
 
 // ─── Report ─────────────────────────────────────────────────────────────────────
 function renderMarkdown(findings, RUN_ID, meta) {
-  const statusEmoji = { PASS: '✅', FAIL: '❌', WARN: '⚠️', INFO: 'ℹ️' };
+  const statusEmoji = { PASS: '✅', FAIL: '❌', WARN: '⚠️', INFO: 'ℹ️', INCONCLUSIVE: '❓' };
   const countBy = (key, val) => findings.filter(f => f[key] === val).length;
   const sevOrder = { Critical: 0, High: 1, Medium: 2, Low: 3, Informational: 4 };
   const sorted = [...findings].sort((a, b) => (sevOrder[a.severity] ?? 5) - (sevOrder[b.severity] ?? 5));
@@ -689,6 +922,7 @@ function renderMarkdown(findings, RUN_ID, meta) {
 | FAIL | ${countBy('status','FAIL')} |
 | WARN | ${countBy('status','WARN')} |
 | INFO | ${countBy('status','INFO')} |
+| INCONCLUSIVE | ${countBy('status','INCONCLUSIVE')} |
 
 ## Findings
 
@@ -730,7 +964,7 @@ async function main() {
 
   // Authenticate
   process.stdout.write('Authenticating... ');
-  const { cookie, csrfToken, preAuthSessionId, postAuthSessionId, me } = await authenticate(args.apiUrl, args.email, args.password);
+  const { cookie, csrfToken, preAuthSessionId, postAuthSessionId, me, loginSetCookies } = await authenticate(args.apiUrl, args.email, args.password);
   if (!me) { console.error('❌ Login failed. Is the app running?\n'); process.exit(1); }
   console.log(`✓ (${me.email ?? me.name})\n`);
 
@@ -738,7 +972,7 @@ async function main() {
   const allCreated  = [];
 
   process.stdout.write('Probing auth/session... ');
-  allFindings.push(...await probeAuth(args.apiUrl, cookie, csrfToken, preAuthSessionId, postAuthSessionId));
+  allFindings.push(...await probeAuth(args.apiUrl, cookie, csrfToken, preAuthSessionId, postAuthSessionId, loginSetCookies));
   console.log(`✓ (${allFindings.length} findings)`);
 
   process.stdout.write('Probing headers/CORS/CSP... ');
@@ -752,19 +986,33 @@ async function main() {
   allCreated.push(...created);
   console.log(`✓ (+${inputFindings.length})`);
 
-  process.stdout.write('Probing WebSocket... ');
-  const wsFindings = await probeWebSocket(args.apiUrl, cookie);
-  allFindings.push(...wsFindings);
-  console.log(`✓ (+${wsFindings.length})`);
-
+  // Dependencies probe scans pnpm audit and does not require a live API — run
+  // it before WebSocket so a WebSocket-induced crash cannot block this finding.
   process.stdout.write('Scanning dependencies... ');
   const depFindings = await probeDependencies();
   allFindings.push(...depFindings);
   console.log(`✓ (+${depFindings.length})`);
 
-  process.stdout.write('\nCleaning up test data... ');
-  const uncleaned = await cleanup(args.apiUrl, cookie, csrfToken, allCreated);
-  console.log(`✓ (${allCreated.length - uncleaned.length} deleted, ${uncleaned.length} not deleted)\n`);
+  // Early cleanup of input-probe docs while the API is still healthy — the WS
+  // probe sends payloads that have been observed to crash the Yjs decoder
+  // (lib0 'Integer out of Range') and may leave the API unresponsive.
+  process.stdout.write('Pre-WS cleanup of input-probe docs... ');
+  const preCleanUncleaned = await cleanup(args.apiUrl, cookie, csrfToken, allCreated);
+  const preCleanedCount = allCreated.length - preCleanUncleaned.length;
+  console.log(`✓ (${preCleanedCount} deleted)`);
+
+  // WebSocket probe runs LAST because the malformed-payload tests can crash
+  // the collaboration server, which would prevent cleanup of any later docs.
+  process.stdout.write('Probing WebSocket... ');
+  const { findings: wsFindings, created: wsCreated } = await probeWebSocket(args.apiUrl, cookie, csrfToken, RUN_ID);
+  allFindings.push(...wsFindings);
+  allCreated.push(...wsCreated);
+  console.log(`✓ (+${wsFindings.length})`);
+
+  // Final cleanup of the WS collab doc (best-effort; API may be down).
+  process.stdout.write('\nCleaning up WS probe data... ');
+  const uncleaned = await cleanup(args.apiUrl, cookie, csrfToken, wsCreated);
+  console.log(`✓ (${wsCreated.length - uncleaned.length} deleted, ${uncleaned.length} not deleted)\n`);
 
   await mkdir(dirname(args.out),  { recursive: true });
   await mkdir(dirname(args.json), { recursive: true });

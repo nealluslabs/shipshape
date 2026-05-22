@@ -146,7 +146,9 @@ async function probeAuth(apiUrl, cookie, csrfToken, preAuthSessionId, postAuthSe
       : 'No pre-auth session_id issued (safe — no fixation vector)';
     findings.push(finding(
       'AUTH-001', 'Session Fixation', 'Authentication', 'High', 'PASS',
-      'Session ID changes on login.', '—', 'session_id changes on login.', 'session_id differs before and after login.', evidence
+      'Session ID changes on login.',
+      '1. GET /api/csrf-token — capture session_id cookie (if issued pre-auth). 2. POST /api/auth/login with valid credentials. 3. Compare session_id before and after.',
+      'session_id changes on login.', 'session_id differs before and after login.', evidence
     ));
   }
 
@@ -705,29 +707,43 @@ async function probeWebSocket(apiUrl, cookie, csrfToken, RUN_ID) {
   });
 
   // 4d/4e/4f. Authenticated collaboration room — malformed / unknown / oversized
-  // payloads. Requires a real document ID, so create one first; cleanup handler
-  // will delete it.
-  const collabDocRes = await fetch(`${apiUrl}/api/documents`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
-    body: JSON.stringify({ document_type: 'wiki', title: `[${RUN_ID}] ws-collab-probe` }),
-  });
+  // payloads. Use an EXISTING seed wiki ("Welcome to Ship", created by
+  // api/src/db/seed.ts for every workspace) rather than POSTing a fresh doc.
+  // Rationale: WS-004 sometimes crashes the API (Yjs decoder, see WS-004
+  // description). If the probe had created a doc, the post-burst cleanup pass
+  // could not DELETE it — leaving an orphan. With an existing read-only target,
+  // no creation = no possible orphan, preserving the "safe by design" guarantee.
+  // Selection logic (deterministic, predictable on a fresh seeded DB):
+  //   1. Prefer the well-known seed wiki titled "Welcome to Ship".
+  //   2. Fall back to the first wiki returned by GET /api/documents?type=wiki.
+  //   3. If neither, emit INCONCLUSIVE for WS-004/005/006.
   let collabDocId = null;
-  if (collabDocRes.ok) {
-    const body = await collabDocRes.json();
-    collabDocId = body.id ?? body.document?.id ?? null;
-    if (collabDocId) created.push({ type: 'document', id: collabDocId, label: 'WS collab probe doc' });
-  }
+  let collabDocLabel = '(no doc found)';
+  try {
+    const listRes = await fetch(`${apiUrl}/api/documents?type=wiki`, { headers: { Cookie: cookie } });
+    if (listRes.ok) {
+      const docs = await listRes.json();
+      const arr = Array.isArray(docs) ? docs : [];
+      const welcome = arr.find(d => d?.title === 'Welcome to Ship');
+      const chosen = welcome ?? arr[0] ?? null;
+      if (chosen?.id) {
+        collabDocId = chosen.id;
+        collabDocLabel = welcome
+          ? `seed wiki "Welcome to Ship" (id=${chosen.id})`
+          : `first wiki returned: "${chosen.title}" (id=${chosen.id})`;
+      }
+    }
+  } catch { /* fall through to INCONCLUSIVE */ }
 
   if (!collabDocId) {
     findings.push(finding(
       'WS-004', 'Authenticated Collaboration — Malformed Payload Handling', 'WebSocket',
       'Medium', 'INCONCLUSIVE',
-      'Could not create a document to host the collaboration probe.',
-      'POST /api/documents to create a host doc for the WS test.',
-      'Document created.',
-      `Doc creation failed: status=${collabDocRes.status}`,
-      `HTTP ${collabDocRes.status}`
+      'Could not find an existing wiki document to host the collaboration probe. The probe requires a seeded DB (api/src/db/seed.ts creates "Welcome to Ship").',
+      'GET /api/documents?type=wiki and pick the seed "Welcome to Ship" wiki, or fall back to the first wiki returned.',
+      'A seed wiki present and listable by the probe session user.',
+      'No wiki documents returned by /api/documents?type=wiki — DB may be unseeded or session user has no workspace memberships.',
+      collabDocLabel
     ));
   } else {
     // Single connection, four payloads. Tracks server behavior:
@@ -780,7 +796,7 @@ async function probeWebSocket(apiUrl, cookie, csrfToken, RUN_ID) {
       'WS-004', 'Authenticated Collaboration — Malformed Payload Resilience', 'WebSocket',
       'Medium', stillAlive ? 'PASS' : 'FAIL',
       'After sending random bytes, an unknown JSON message type, and 1MB/4MB binary blobs to an authenticated /collaboration/:doc room, the API must remain up (no crash, no hang).',
-      `Authenticate, POST a doc, open ${wsUrl}, send 4 hostile payloads (random bytes, unknown type, 1MB, 4MB), then GET /health.`,
+      `Authenticate. Look up an existing wiki via GET /api/documents?type=wiki (selected: ${collabDocLabel}). Open ${wsUrl}. Send 4 hostile payloads in this order: unknown text type, oversized 1MB binary, oversized 4MB binary, random bytes (the random-bytes payload is last because it has been observed to crash the Yjs varint decoder). Then GET /health.`,
       'API responds 200 to /health after the burst.',
       `opened=${results.opened} sent=[${results.sent.join(', ')}] closed=${results.closed} closeCode=${results.closeCode} apiAliveAfter=${stillAlive}`,
       `payloads=${results.sent.length} closeCode=${results.closeCode} alive=${stillAlive}`
@@ -794,7 +810,7 @@ async function probeWebSocket(apiUrl, cookie, csrfToken, RUN_ID) {
       'WS-005', 'Authenticated Collaboration — Oversized Payload Rejection', 'WebSocket',
       'Medium', oversizedRejected ? 'PASS' : 'INFO',
       'WebSocket servers should bound message size to prevent memory exhaustion. Code 1009 = "message too big" is the canonical signal. Accepting multi-MB binary frames silently is not necessarily a vuln but is worth recording.',
-      `Send 1MB and 4MB binary frames to ${wsUrl}.`,
+      `Send 1MB and 4MB binary frames to ${wsUrl} (collab target: ${collabDocLabel}).`,
       'Close code 1009/1011/4xxx after oversized frame, OR documented size limit.',
       `closed=${results.closed} closeCode=${results.closeCode} verdict=${oversizedRejected ? 'rejected' : 'accepted-or-unclear'}`,
       `closeCode=${results.closeCode}`
@@ -810,7 +826,7 @@ async function probeWebSocket(apiUrl, cookie, csrfToken, RUN_ID) {
       'WS-006', 'Authenticated Collaboration — Unknown Message Type Handling', 'WebSocket',
       'Low', unknownTypeSurvived ? 'PASS' : 'INFO',
       'Unknown WebSocket message types in the collaboration room should be ignored silently (Yjs/y-websocket convention).',
-      `Send {"type":"collab.unknown_xyz", ...} JSON over ${wsUrl} after sync.`,
+      `Send {"type":"collab.unknown_xyz", ...} JSON over ${wsUrl} (collab target: ${collabDocLabel}).`,
       'Connection remains open (or closes only with normal codes 1000/1005).',
       `sentUnknownType=${results.sent.includes('unknown text type')} closedDuringBurst=${results.closed} closeCode=${results.closeCode}`,
       `unknown-type send=${results.sent.includes('unknown text type')} closeCode=${results.closeCode}`

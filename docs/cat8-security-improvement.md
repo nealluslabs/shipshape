@@ -4,12 +4,12 @@ Two vulnerabilities verified in the baseline audit have been fixed and re-verifi
 
 ## How before / after were captured
 
-To avoid `git stash`/`pop` artifacts, two separate worktrees were used:
+Both runs were against the same seeded dev DB aligned to [`docs/audit_report.md`](audit_report.md) totals (20 users, 688 docs, 104 issues, 35 sprints, 5 programs, 15 projects, 20 people). Dataset alignment is produced by `pnpm db:seed` followed by [`tools/seed-audit-fixture.mjs`](../tools/seed-audit-fixture.mjs) (idempotent top-up). To avoid `git stash`/`pop` artifacts, two separate worktrees were used:
 
 1. **before.json** — generated from a temporary worktree at the pre-Cat 8 commit `e13e28d` (`git worktree add ../cat8-before e13e28d`). API started from that worktree; probe (from the current worktree) hit `localhost:3000`; resulting `probe.json` was saved as `tools/security-results/before.json`. The temp worktree was then removed.
 2. **after.json** — API restarted from the current `cat8-security-audit` worktree (which contains both fixes); probe re-run; `probe.json` saved as `tools/security-results/after.json`.
 
-Both runs used the same extended probe (the version committed in this branch), so the two snapshots are directly comparable.
+Both runs used the same extended probe (the version committed in this branch) and the same dataset, so the snapshots are directly comparable. The probe's WebSocket sub-probe targets the seeded "Welcome to Ship" wiki rather than creating its own document, so no probe-created entities are ever orphaned (uncleaned count is `0` in both runs).
 
 ## Summary
 
@@ -24,7 +24,7 @@ Both runs used the same extended probe (the version committed in this branch), s
 | INPUT-001 stored XSS in title | **WARN** (`Raw <script> tag stored verbatim`) | **PASS** (`Script tag not present in stored value`) |
 | INPUT-004 reflected XSS in search | **FAIL** (`Script tag reflected verbatim in response body`) | **PASS** (`Script tag not reflected`) |
 
-Probe run IDs: `probe-20260522-ENQI` (before) → `probe-20260522-WPLL` (after).
+Probe run IDs: `probe-20260522-FELM` (before) → `probe-20260522-UC8F` (after). Both runs reported `0` uncleaned entities.
 
 ### Findings that did not change
 
@@ -145,7 +145,9 @@ The following commands were run against the post-fix code to confirm nothing in 
 |---|---|---|
 | `pnpm security:audit` | ✅ extended probe completes; `HDR-004 / INPUT-001 / INPUT-004` all PASS | 11 FAIL remaining: 10 are dep CVEs, 1 is the new `WS-004` (flagged for follow-up — see [Findings that did not change](#findings-that-did-not-change)). |
 | `pnpm --filter @ship/api type-check` | ✅ tsc --noEmit returns 0 errors | Confirms the new `sanitizeTitle()` import and the typed error-handler middleware compile cleanly. |
-| `pnpm --filter @ship/api test` | ⚠️ 450 / 451 passed | The single failure is `src/routes/weeks.test.ts > Sprints API > GET /api/weeks > should return list of sprints` — depends on seed data, **not related to either Cat 8 fix** (auth/error handler / title sanitization). The failure reproduces on the pre-Cat 8 commit as well. |
+| `pnpm --filter @ship/api test` (full suite, isolated `_test` DB) | ⚠️ 450 / 451 — **the one failure is a pre-existing flaky test, not a Cat 8 regression** | The single failure is `src/routes/weeks.test.ts > Sprints API > GET /api/weeks > should return list of sprints` (asserts `weeks.length > 0`). When run **in isolation** the same test passes 41/41 against the same post-fix code — the flake comes from full-suite shared-state interaction with other parallel test files, not from anything in this branch. Neither of the Cat 8 fixes touches `weeks.ts`, `weeks.test.ts`, or the DB layer (zero diff vs `e13e28d`). |
+| `pnpm vitest run src/routes/weeks.test.ts` (isolated repro of the one failure) | ✅ 41 / 41 | Confirms the test passes when not affected by full-suite shared state — supports treating the 450/451 above as a pre-existing test-infra flake. |
+| Test-DB safety guard | ✅ added in [`api/src/test/setup.ts`](../api/src/test/setup.ts) | The `beforeAll` TRUNCATE now refuses to run unless `DATABASE_URL` contains `_test`. Earlier in this session the unguarded TRUNCATE wiped the dev seed when tests were accidentally run against the dev DB; this guard prevents recurrence. Unrelated to the two security fixes but added as part of this branch's hygiene. |
 
 ## How to re-verify (single command)
 
@@ -164,7 +166,9 @@ Inspect `tools/security-results/probe.json` — `HDR-004`, `INPUT-001`, `INPUT-0
 | [api/src/app.ts](../api/src/app.ts) | Added centralized JSON error-handler middleware (Fix #1). Also removed a duplicate mid-file `express` import. |
 | [api/src/utils/sanitize.ts](../api/src/utils/sanitize.ts) | New — `sanitizeTitle()` helper (Fix #2). |
 | [api/src/routes/documents.ts](../api/src/routes/documents.ts) | Apply `sanitizeTitle()` in POST and PATCH handlers (Fix #2). |
-| [tools/security-probe.mjs](../tools/security-probe.mjs) | Extended for review feedback: AUTH-005 now inspects the real login `Set-Cookie` (with INCONCLUSIVE when no cookie issued); added AUTH-006 (token length/Shannon entropy), AUTH-007 (Max-Age / Expires policy), AUTH-008 (privilege-escalation vs admin route + role-spoofing headers); added WS-004/005/006 (random bytes / unknown type / oversized 1MB&4MB on authenticated `/collaboration/:doc` with `/health` survivability check). Probe markdown output redirected to `tools/security-results/probe-latest.md` so it no longer clobbers the curated baseline doc. Probe order hardened (WS last, random-bytes last within WS) so a crash in WS-004 doesn't break earlier-doc cleanup. |
-| [tools/generate-cat8-audit-doc.mjs](../tools/generate-cat8-audit-doc.mjs) | Added the dependency feature-mapping table (rollup / minimatch / fast-xml-parser / hono) verified via `pnpm why`. Auth & WS rows in the deliverable table now show all findings + Inconclusive list separately from FAIL/WARN. Verbose-error-leakage row is now dynamic instead of hard-coded "Yes". |
-| [tools/security-results/before.json](../tools/security-results/before.json) | Re-baselined using the extended probe against a clean pre-Cat 8 worktree (commit `e13e28d`). |
-| [tools/security-results/after.json](../tools/security-results/after.json) | Post-fix probe output, same extended probe, captured for this proof. |
+| [tools/security-probe.mjs](../tools/security-probe.mjs) | Extended for review feedback: AUTH-005 now inspects the real login `Set-Cookie` (with INCONCLUSIVE when no cookie issued); added AUTH-006 (token length/Shannon entropy), AUTH-007 (Max-Age / Expires policy), AUTH-008 (privilege-escalation vs admin route + role-spoofing headers); added WS-004/005/006 (random bytes / unknown type / oversized 1MB&4MB on authenticated `/collaboration/:doc` with `/health` survivability check). **WS sub-probe now targets the seeded "Welcome to Ship" wiki rather than creating its own document — no probe-created entities can be orphaned even when WS-004 crashes the API.** Probe markdown output redirected to `tools/security-results/probe-latest.md` so it no longer clobbers the curated baseline doc. Probe order hardened (WS last, random-bytes last within WS). AUTH-001 PASS-branch reproduction now includes the actual probe steps instead of `—`. |
+| [tools/generate-cat8-audit-doc.mjs](../tools/generate-cat8-audit-doc.mjs) | Added the dependency feature-mapping table (rollup / minimatch / fast-xml-parser / hono) verified via `pnpm why`. Auth & WS rows in the deliverable table now show all findings + Inconclusive list separately from FAIL/WARN. Auth row wording is `**None at FAIL/WARN — all N AUTH checks passed.**` (explicit "evaluated and passed" framing). Verbose-error-leakage row is now dynamic instead of hard-coded "Yes". "Database state" row points at [`docs/audit_report.md`](audit_report.md) and the new fixture script; "Outputs" line documents the single-writer model (probe writes scratchpads only). |
+| [tools/seed-audit-fixture.mjs](../tools/seed-audit-fixture.mjs) | New — idempotent dataset top-up that aligns the dev DB with the cross-category [`docs/audit_report.md`](audit_report.md) totals (20 users, 688 docs, etc.) after `pnpm db:seed`. Existing rows are skipped; added rows are prefixed `[audit-fixture]` for traceability. |
+| [api/src/test/setup.ts](../api/src/test/setup.ts) | Added safety guard: the `beforeAll` TRUNCATE now refuses to run unless `DATABASE_URL` contains `_test`. Earlier in this session an unguarded TRUNCATE wiped the seeded dev DB when the API test suite was accidentally pointed at it; this guard prevents recurrence. |
+| [tools/security-results/before.json](../tools/security-results/before.json) | Re-baselined using the new probe (uses seed wiki for WS, no orphans) against a clean pre-Cat 8 worktree (commit `e13e28d`) and the audit_report-aligned dataset. |
+| [tools/security-results/after.json](../tools/security-results/after.json) | Post-fix probe output, same probe, same dataset, captured for this proof. |

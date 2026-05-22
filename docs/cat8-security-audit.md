@@ -7,10 +7,10 @@
 | Command | `pnpm security:audit` (alias for `node tools/security-probe.mjs`) |
 | API URL | http://localhost:3000 |
 | Web URL | http://localhost:5173 |
-| Database state | Seeded dev DB (20 users, 688 docs, 104 issues, 35 sprints, 5 programs, 15 projects) |
+| Database state | Seeded dev DB aligned with [`docs/audit_report.md`](audit_report.md) totals: 20 users, 688 docs, 104 issues, 35 sprints, 5 programs, 15 projects, 20 people. Achieved with `pnpm db:seed` followed by [`tools/seed-audit-fixture.mjs`](../tools/seed-audit-fixture.mjs) which idempotently tops up to those targets. |
 | Auth user | dev@ship.local (super-admin from base seed) |
-| Timestamp | 2026-05-21T23:10:13.366Z |
-| Run ID | `probe-20260522-ENQI` |
+| Timestamp | 2026-05-22T02:29:59.319Z |
+| Run ID | `probe-20260522-FELM` |
 
 ## Security probe tool
 
@@ -18,8 +18,8 @@
 
 - Script path: [`tools/security-probe.mjs`](../tools/security-probe.mjs)
 - Single command for graders: `pnpm security:audit`
-- Outputs: [`docs/cat8-security-audit.md`](cat8-security-audit.md) (this file), [`tools/security-results/probe.json`](../tools/security-results/) (machine-readable findings)
-- Safe by design: probe-created test data uses a unique `[probe-RUNID]` prefix and is deleted by the tool after the run; the tool lists any leftovers in the report for manual cleanup.
+- Probe outputs: [`tools/security-results/probe.json`](../tools/security-results/) (machine-readable findings) and [`tools/security-results/probe-latest.md`](../tools/security-results/) (per-run scratchpad). This curated doc (`docs/cat8-security-audit.md`) is regenerated separately by [`tools/generate-cat8-audit-doc.mjs`](../tools/generate-cat8-audit-doc.mjs) from `tools/security-results/before.json` — single writer, so the probe never overwrites the curated baseline.
+- Safe by design: the probe creates a small number of test documents (XSS title test, long-input test) under unique `[probe-RUNID]` prefixes and deletes them all before any crash-prone WebSocket checks run. The WebSocket probe itself uses an **existing seed wiki** ("Welcome to Ship") rather than creating one, so even if WS-004 crashes the API mid-run there is nothing for the probe to leak.
 
 ## Attack surfaces tested
 
@@ -46,7 +46,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 | Metric | Your Baseline |
 |---|---|
 | **Security probe tool** | Runnable: **Yes** |
-| **Auth/session vulnerabilities found** | **None** at FAIL/WARN severity. All AUTH-* findings: AUTH-001 [PASS], AUTH-002 [PASS], AUTH-003 [PASS], AUTH-004 [PASS], AUTH-005 [PASS], AUTH-006 [PASS], AUTH-007 [PASS], AUTH-008 [PASS] |
+| **Auth/session vulnerabilities found** | **None at FAIL/WARN — all 8 AUTH checks passed.** Checks evaluated: AUTH-001 [PASS], AUTH-002 [PASS], AUTH-003 [PASS], AUTH-004 [PASS], AUTH-005 [PASS], AUTH-006 [PASS], AUTH-007 [PASS], AUTH-008 [PASS] |
 | **WebSocket validation failures** | **1** at FAIL/WARN: WS-004 [Medium/FAIL] All WS-* findings: WS-001 [PASS], WS-002 [INFO], WS-003 [INFO], WS-004 [FAIL], WS-005 [INFO], WS-006 [INFO] |
 | **Input sanitization failures** | INPUT-001 [High/WARN], INPUT-004 [High/FAIL] |
 | **High/Critical CVEs in dependencies** | **10** total: DEP-001 (minimatch has a ReDoS via repeated wildcards with ); DEP-002 (minimatch has a ReDoS via repeated wildcards with ); DEP-003 (Rollup 4 has Arbitrary File Write via Path Travers); DEP-004 (minimatch has ReDoS: matchOne() combinatorial back); DEP-005 (minimatch has ReDoS: matchOne() combinatorial back); DEP-006 (minimatch ReDoS: nested *() extglobs generate cata); DEP-007 (minimatch ReDoS: nested *() extglobs generate cata); DEP-008 (fast-xml-parser has an entity encoding bypass via ); DEP-009 (fast-xml-parser affected by DoS through entity exp); DEP-010 (Hono vulnerable to arbitrary file access via serve) |
@@ -63,7 +63,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 
 - **Severity:** High  &nbsp; **Status:** PASS
 - **Description:** Session ID changes on login.
-- **Reproduction:** —
+- **Reproduction:** 1. GET /api/csrf-token — capture session_id cookie (if issued pre-auth). 2. POST /api/auth/login with valid credentials. 3. Compare session_id before and after.
 - **Expected:** session_id changes on login.
 - **Actual:** session_id differs before and after login.
 - **Evidence:** `No pre-auth session_id issued (safe — no fixation vector)`
@@ -102,7 +102,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 - **Reproduction:** POST /api/auth/login with valid credentials. Inspect Set-Cookie header (login is the canonical issue point).
 - **Expected:** HttpOnly; SameSite; Secure (in prod).
 - **Actual:** HttpOnly=true SameSite=true Secure=false
-- **Evidence:** `session_id=9863ab2d940b5a7245b31d079511e39090212be090a24ecd6cbbf3f5290adbb2; Max-Age=900; Path=/; Expires=Thu, 21 May 2026 23:24:59 GMT; HttpOnly; SameSite=Strict`
+- **Evidence:** `session_id=5aa41138d8e30de8bddea2f8a3a80c530cd077f620713aa9012aba53da53ba91; Max-Age=900; Path=/; Expires=Fri, 22 May 2026 02:44:47 GMT; HttpOnly; SameSite=Strict`
 
 #### AUTH-006: Session Token Format / Length
 
@@ -110,8 +110,8 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 - **Description:** Session tokens must be long and high-entropy enough that guessing or enumeration is impractical. The probe estimates Shannon entropy per character and multiplies by token length.
 - **Reproduction:** POST /api/auth/login, read session_id from Set-Cookie. Compute length and entropy bits.
 - **Expected:** Length ≥ 24 chars and estimated entropy ≥ 96 bits.
-- **Actual:** length=64 estimatedEntropyBits=243.5 verdict=strong
-- **Evidence:** `session_id length=64 entropy≈244bits sample=9863ab2d940b…`
+- **Actual:** length=64 estimatedEntropyBits=239.0 verdict=strong
+- **Evidence:** `session_id length=64 entropy≈239bits sample=5aa41138d8e3…`
 
 #### AUTH-007: Session Expiry Policy
 
@@ -120,7 +120,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 - **Reproduction:** Inspect Max-Age / Expires on session Set-Cookie from /api/auth/login.
 - **Expected:** Finite Max-Age or Expires; typical value ≤ 30 days.
 - **Actual:** hasFiniteExpiry=true maxAgeSeconds=900 within30Days=true
-- **Evidence:** `Max-Age=900 Expires=Thu, 21 May 2026 23:24:59 GMT`
+- **Evidence:** `Max-Age=900 Expires=Fri, 22 May 2026 02:44:47 GMT`
 
 #### AUTH-008: Privilege Escalation — Admin Routes
 
@@ -156,7 +156,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 
 - **Severity:** Medium  &nbsp; **Status:** INFO
 - **Description:** Collaboration WebSocket close code observed for non-existent document.
-- **Reproduction:** Connect to ws://localhost:3000/collaboration/doc-non-existent-1779405009530 with valid session cookie but for a non-existent doc ID.
+- **Reproduction:** Connect to ws://localhost:3000/collaboration/doc-non-existent-1779416995461 with valid session cookie but for a non-existent doc ID.
 - **Expected:** Server closes with auth/access code (4401/4403).
 - **Actual:** Connection closed with code 1006.
 - **Evidence:** `close code=1006`
@@ -165,7 +165,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 
 - **Severity:** Medium  &nbsp; **Status:** FAIL
 - **Description:** After sending random bytes, an unknown JSON message type, and 1MB/4MB binary blobs to an authenticated /collaboration/:doc room, the API must remain up (no crash, no hang).
-- **Reproduction:** Authenticate, POST a doc, open ws://localhost:3000/collaboration/0b300f84-860e-4e81-a6f8-c6d889501e95, send 4 hostile payloads (random bytes, unknown type, 1MB, 4MB), then GET /health.
+- **Reproduction:** Authenticate. Look up an existing wiki via GET /api/documents?type=wiki (selected: seed wiki "Welcome to Ship" (id=cee13741-b88a-4f99-84c1-3e765a1a5cab)). Open ws://localhost:3000/collaboration/cee13741-b88a-4f99-84c1-3e765a1a5cab. Send 4 hostile payloads in this order: unknown text type, oversized 1MB binary, oversized 4MB binary, random bytes (the random-bytes payload is last because it has been observed to crash the Yjs varint decoder). Then GET /health.
 - **Expected:** API responds 200 to /health after the burst.
 - **Actual:** opened=true sent=[unknown text type, oversized 1MB binary, oversized 4MB binary, random bytes] closed=true closeCode=1006 apiAliveAfter=false
 - **Evidence:** `payloads=4 closeCode=1006 alive=false`
@@ -174,7 +174,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 
 - **Severity:** Medium  &nbsp; **Status:** INFO
 - **Description:** WebSocket servers should bound message size to prevent memory exhaustion. Code 1009 = "message too big" is the canonical signal. Accepting multi-MB binary frames silently is not necessarily a vuln but is worth recording.
-- **Reproduction:** Send 1MB and 4MB binary frames to ws://localhost:3000/collaboration/0b300f84-860e-4e81-a6f8-c6d889501e95.
+- **Reproduction:** Send 1MB and 4MB binary frames to ws://localhost:3000/collaboration/cee13741-b88a-4f99-84c1-3e765a1a5cab (collab target: seed wiki "Welcome to Ship" (id=cee13741-b88a-4f99-84c1-3e765a1a5cab)).
 - **Expected:** Close code 1009/1011/4xxx after oversized frame, OR documented size limit.
 - **Actual:** closed=true closeCode=1006 verdict=accepted-or-unclear
 - **Evidence:** `closeCode=1006`
@@ -183,7 +183,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 
 - **Severity:** Low  &nbsp; **Status:** INFO
 - **Description:** Unknown WebSocket message types in the collaboration room should be ignored silently (Yjs/y-websocket convention).
-- **Reproduction:** Send {"type":"collab.unknown_xyz", ...} JSON over ws://localhost:3000/collaboration/0b300f84-860e-4e81-a6f8-c6d889501e95 after sync.
+- **Reproduction:** Send {"type":"collab.unknown_xyz", ...} JSON over ws://localhost:3000/collaboration/cee13741-b88a-4f99-84c1-3e765a1a5cab (collab target: seed wiki "Welcome to Ship" (id=cee13741-b88a-4f99-84c1-3e765a1a5cab)).
 - **Expected:** Connection remains open (or closes only with normal codes 1000/1005).
 - **Actual:** sentUnknownType=true closedDuringBurst=true closeCode=1006
 - **Evidence:** `unknown-type send=true closeCode=1006`
@@ -198,7 +198,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 - **Reproduction:** POST /api/documents with title containing <script> tag. GET the created document and inspect stored title.
 - **Expected:** Script tags stripped or HTML-encoded before storage.
 - **Actual:** Raw <script> tag stored verbatim. Browser execution depends on rendering context.
-- **Evidence:** `stored title: "[probe-20260522-ENQI] <script>alert('xss-probe-20260522-ENQI')</script>"`
+- **Evidence:** `stored title: "[probe-20260522-FELM] <script>alert('xss-probe-20260522-FELM')</script>"`
 
 #### INPUT-002: SQL Injection — Search Endpoint
 
@@ -225,7 +225,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 - **Reproduction:** GET /api/search/mentions?q=<script>alert('xss')</script>. Inspect response body.
 - **Expected:** Script tag absent or HTML-encoded in response.
 - **Actual:** Script tag reflected verbatim in response body.
-- **Evidence:** `{"people":[],"documents":[{"id":"5460f96b-2163-42d2-b489-0eb08aedd9a3","title":"[probe-20260522-ENQI] <script>alert('xss-probe-20260522-ENQI')</script>","document_type":"wiki","visibility":"workspace"`
+- **Evidence:** `{"people":[],"documents":[{"id":"9be35622-bb43-4ae7-8fe9-2482c0cefb3c","title":"[probe-20260522-FELM] <script>alert('xss-probe-20260522-FELM')</script>","document_type":"wiki","visibility":"workspace"`
 
 
 ### Headers, CORS, CSP, rate limit, error verbosity
@@ -255,7 +255,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 - **Reproduction:** Inspect RateLimit-* headers on /api/csrf-token. Perform 12-request burst and observe remaining.
 - **Expected:** RateLimit headers present; limit should be low enough to prevent scraping.
 - **Actual:** Limit: 10000 Policy: 10000;w=60 Remaining after burst: 10000 Status after burst: 200
-- **Evidence:** `limit=10000 remaining=9986 policy=10000;w=60 burstMs=158 postBurstStatus=200`
+- **Evidence:** `limit=10000 remaining=9987 policy=10000;w=60 burstMs=108 postBurstStatus=200`
 
 #### HDR-004: Error Response Verbosity
 
@@ -399,6 +399,4 @@ When using `serveStatic` together with route-based middleware protections (e.g. 
 
 ## Cleanup
 
-All probe-created test entities (documents with `[probe-20260522-ENQI]` prefix) were deleted by the tool after the run. 1 entities require manual cleanup:
-
-- document id=0b300f84-860e-4e81-a6f8-c6d889501e95 (WS collab probe doc)
+All probe-created test entities (documents with `[probe-20260522-FELM]` prefix) were deleted by the tool after the run. Zero leftovers.

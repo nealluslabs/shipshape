@@ -1,6 +1,6 @@
 {
-  "runId": "probe-20260522-ENQI",
-  "timestamp": "2026-05-21T23:10:13.366Z",
+  "runId": "probe-20260522-FELM",
+  "timestamp": "2026-05-22T02:29:59.319Z",
   "findings": [
     {
       "id": "AUTH-001",
@@ -9,7 +9,7 @@
       "severity": "High",
       "status": "PASS",
       "description": "Session ID changes on login.",
-      "reproduction": "—",
+      "reproduction": "1. GET /api/csrf-token — capture session_id cookie (if issued pre-auth). 2. POST /api/auth/login with valid credentials. 3. Compare session_id before and after.",
       "expected": "session_id changes on login.",
       "actual": "session_id differs before and after login.",
       "evidence": "No pre-auth session_id issued (safe — no fixation vector)"
@@ -60,7 +60,7 @@
       "reproduction": "POST /api/auth/login with valid credentials. Inspect Set-Cookie header (login is the canonical issue point).",
       "expected": "HttpOnly; SameSite; Secure (in prod).",
       "actual": "HttpOnly=true SameSite=true Secure=false",
-      "evidence": "session_id=9863ab2d940b5a7245b31d079511e39090212be090a24ecd6cbbf3f5290adbb2; Max-Age=900; Path=/; Expires=Thu, 21 May 2026 23:24:59 GMT; HttpOnly; SameSite=Strict"
+      "evidence": "session_id=5aa41138d8e30de8bddea2f8a3a80c530cd077f620713aa9012aba53da53ba91; Max-Age=900; Path=/; Expires=Fri, 22 May 2026 02:44:47 GMT; HttpOnly; SameSite=Strict"
     },
     {
       "id": "AUTH-006",
@@ -71,8 +71,8 @@
       "description": "Session tokens must be long and high-entropy enough that guessing or enumeration is impractical. The probe estimates Shannon entropy per character and multiplies by token length.",
       "reproduction": "POST /api/auth/login, read session_id from Set-Cookie. Compute length and entropy bits.",
       "expected": "Length ≥ 24 chars and estimated entropy ≥ 96 bits.",
-      "actual": "length=64 estimatedEntropyBits=243.5 verdict=strong",
-      "evidence": "session_id length=64 entropy≈244bits sample=9863ab2d940b…"
+      "actual": "length=64 estimatedEntropyBits=239.0 verdict=strong",
+      "evidence": "session_id length=64 entropy≈239bits sample=5aa41138d8e3…"
     },
     {
       "id": "AUTH-007",
@@ -84,7 +84,7 @@
       "reproduction": "Inspect Max-Age / Expires on session Set-Cookie from /api/auth/login.",
       "expected": "Finite Max-Age or Expires; typical value ≤ 30 days.",
       "actual": "hasFiniteExpiry=true maxAgeSeconds=900 within30Days=true",
-      "evidence": "Max-Age=900 Expires=Thu, 21 May 2026 23:24:59 GMT"
+      "evidence": "Max-Age=900 Expires=Fri, 22 May 2026 02:44:47 GMT"
     },
     {
       "id": "AUTH-008",
@@ -132,7 +132,7 @@
       "reproduction": "Inspect RateLimit-* headers on /api/csrf-token. Perform 12-request burst and observe remaining.",
       "expected": "RateLimit headers present; limit should be low enough to prevent scraping.",
       "actual": "Limit: 10000 Policy: 10000;w=60 Remaining after burst: 10000 Status after burst: 200",
-      "evidence": "limit=10000 remaining=9986 policy=10000;w=60 burstMs=158 postBurstStatus=200"
+      "evidence": "limit=10000 remaining=9987 policy=10000;w=60 burstMs=108 postBurstStatus=200"
     },
     {
       "id": "HDR-004",
@@ -156,7 +156,7 @@
       "reproduction": "POST /api/documents with title containing <script> tag. GET the created document and inspect stored title.",
       "expected": "Script tags stripped or HTML-encoded before storage.",
       "actual": "Raw <script> tag stored verbatim. Browser execution depends on rendering context.",
-      "evidence": "stored title: \"[probe-20260522-ENQI] <script>alert('xss-probe-20260522-ENQI')</script>\""
+      "evidence": "stored title: \"[probe-20260522-FELM] <script>alert('xss-probe-20260522-FELM')</script>\""
     },
     {
       "id": "INPUT-002",
@@ -192,7 +192,7 @@
       "reproduction": "GET /api/search/mentions?q=<script>alert('xss')</script>. Inspect response body.",
       "expected": "Script tag absent or HTML-encoded in response.",
       "actual": "Script tag reflected verbatim in response body.",
-      "evidence": "{\"people\":[],\"documents\":[{\"id\":\"5460f96b-2163-42d2-b489-0eb08aedd9a3\",\"title\":\"[probe-20260522-ENQI] <script>alert('xss-probe-20260522-ENQI')</script>\",\"document_type\":\"wiki\",\"visibility\":\"workspace\""
+      "evidence": "{\"people\":[],\"documents\":[{\"id\":\"9be35622-bb43-4ae7-8fe9-2482c0cefb3c\",\"title\":\"[probe-20260522-FELM] <script>alert('xss-probe-20260522-FELM')</script>\",\"document_type\":\"wiki\",\"visibility\":\"workspace\""
     },
     {
       "id": "DEP-001",
@@ -345,7 +345,7 @@
       "severity": "Medium",
       "status": "INFO",
       "description": "Collaboration WebSocket close code observed for non-existent document.",
-      "reproduction": "Connect to ws://localhost:3000/collaboration/doc-non-existent-1779405009530 with valid session cookie but for a non-existent doc ID.",
+      "reproduction": "Connect to ws://localhost:3000/collaboration/doc-non-existent-1779416995461 with valid session cookie but for a non-existent doc ID.",
       "expected": "Server closes with auth/access code (4401/4403).",
       "actual": "Connection closed with code 1006.",
       "evidence": "close code=1006"
@@ -357,7 +357,7 @@
       "severity": "Medium",
       "status": "FAIL",
       "description": "After sending random bytes, an unknown JSON message type, and 1MB/4MB binary blobs to an authenticated /collaboration/:doc room, the API must remain up (no crash, no hang).",
-      "reproduction": "Authenticate, POST a doc, open ws://localhost:3000/collaboration/0b300f84-860e-4e81-a6f8-c6d889501e95, send 4 hostile payloads (random bytes, unknown type, 1MB, 4MB), then GET /health.",
+      "reproduction": "Authenticate. Look up an existing wiki via GET /api/documents?type=wiki (selected: seed wiki \"Welcome to Ship\" (id=cee13741-b88a-4f99-84c1-3e765a1a5cab)). Open ws://localhost:3000/collaboration/cee13741-b88a-4f99-84c1-3e765a1a5cab. Send 4 hostile payloads in this order: unknown text type, oversized 1MB binary, oversized 4MB binary, random bytes (the random-bytes payload is last because it has been observed to crash the Yjs varint decoder). Then GET /health.",
       "expected": "API responds 200 to /health after the burst.",
       "actual": "opened=true sent=[unknown text type, oversized 1MB binary, oversized 4MB binary, random bytes] closed=true closeCode=1006 apiAliveAfter=false",
       "evidence": "payloads=4 closeCode=1006 alive=false"
@@ -369,7 +369,7 @@
       "severity": "Medium",
       "status": "INFO",
       "description": "WebSocket servers should bound message size to prevent memory exhaustion. Code 1009 = \"message too big\" is the canonical signal. Accepting multi-MB binary frames silently is not necessarily a vuln but is worth recording.",
-      "reproduction": "Send 1MB and 4MB binary frames to ws://localhost:3000/collaboration/0b300f84-860e-4e81-a6f8-c6d889501e95.",
+      "reproduction": "Send 1MB and 4MB binary frames to ws://localhost:3000/collaboration/cee13741-b88a-4f99-84c1-3e765a1a5cab (collab target: seed wiki \"Welcome to Ship\" (id=cee13741-b88a-4f99-84c1-3e765a1a5cab)).",
       "expected": "Close code 1009/1011/4xxx after oversized frame, OR documented size limit.",
       "actual": "closed=true closeCode=1006 verdict=accepted-or-unclear",
       "evidence": "closeCode=1006"
@@ -381,17 +381,11 @@
       "severity": "Low",
       "status": "INFO",
       "description": "Unknown WebSocket message types in the collaboration room should be ignored silently (Yjs/y-websocket convention).",
-      "reproduction": "Send {\"type\":\"collab.unknown_xyz\", ...} JSON over ws://localhost:3000/collaboration/0b300f84-860e-4e81-a6f8-c6d889501e95 after sync.",
+      "reproduction": "Send {\"type\":\"collab.unknown_xyz\", ...} JSON over ws://localhost:3000/collaboration/cee13741-b88a-4f99-84c1-3e765a1a5cab (collab target: seed wiki \"Welcome to Ship\" (id=cee13741-b88a-4f99-84c1-3e765a1a5cab)).",
       "expected": "Connection remains open (or closes only with normal codes 1000/1005).",
       "actual": "sentUnknownType=true closedDuringBurst=true closeCode=1006",
       "evidence": "unknown-type send=true closeCode=1006"
     }
   ],
-  "uncleaned": [
-    {
-      "type": "document",
-      "id": "0b300f84-860e-4e81-a6f8-c6d889501e95",
-      "label": "WS collab probe doc"
-    }
-  ]
+  "uncleaned": []
 }

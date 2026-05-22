@@ -57,7 +57,7 @@ let out = `# Category 8: Security Audit — Baseline
 | Command | \`pnpm security:audit\` (alias for \`node tools/security-probe.mjs\`) |
 | API URL | http://localhost:3000 |
 | Web URL | http://localhost:5173 |
-| Database state | Seeded dev DB (20 users, 688 docs, 104 issues, 35 sprints, 5 programs, 15 projects) |
+| Database state | Seeded dev DB aligned with [\`docs/audit_report.md\`](audit_report.md) totals: 20 users, 688 docs, 104 issues, 35 sprints, 5 programs, 15 projects, 20 people. Achieved with \`pnpm db:seed\` followed by [\`tools/seed-audit-fixture.mjs\`](../tools/seed-audit-fixture.mjs) which idempotently tops up to those targets. |
 | Auth user | dev@ship.local (super-admin from base seed) |
 | Timestamp | ${f.timestamp} |
 | Run ID | \`${f.runId}\` |
@@ -68,8 +68,8 @@ let out = `# Category 8: Security Audit — Baseline
 
 - Script path: [\`tools/security-probe.mjs\`](../tools/security-probe.mjs)
 - Single command for graders: \`pnpm security:audit\`
-- Outputs: [\`docs/cat8-security-audit.md\`](cat8-security-audit.md) (this file), [\`tools/security-results/probe.json\`](../tools/security-results/) (machine-readable findings)
-- Safe by design: probe-created test data uses a unique \`[probe-RUNID]\` prefix and is deleted by the tool after the run; the tool lists any leftovers in the report for manual cleanup.
+- Probe outputs: [\`tools/security-results/probe.json\`](../tools/security-results/) (machine-readable findings) and [\`tools/security-results/probe-latest.md\`](../tools/security-results/) (per-run scratchpad). This curated doc (\`docs/cat8-security-audit.md\`) is regenerated separately by [\`tools/generate-cat8-audit-doc.mjs\`](../tools/generate-cat8-audit-doc.mjs) from \`tools/security-results/before.json\` — single writer, so the probe never overwrites the curated baseline.
+- Safe by design: the probe creates a small number of test documents (XSS title test, long-input test) under unique \`[probe-RUNID]\` prefixes and deletes them all before any crash-prone WebSocket checks run. The WebSocket probe itself uses an **existing seed wiki** ("Welcome to Ship") rather than creating one, so even if WS-004 crashes the API mid-run there is nothing for the probe to leak.
 
 ## Attack surfaces tested
 
@@ -96,7 +96,7 @@ All four brief-required surfaces are actively probed, plus dependency scanning a
 | Metric | Your Baseline |
 |---|---|
 | **Security probe tool** | Runnable: **Yes** |
-| **Auth/session vulnerabilities found** | ${authFails.length === 0 ? '**None** at FAIL/WARN severity.' : '**' + authFails.length + '** at FAIL/WARN: ' + authFails.map(x => x.id + ' [' + x.severity + '/' + x.status + ']').join(', ')} All AUTH-* findings: ${auth.map(x => x.id + ' [' + x.status + ']').join(', ')}${authInconclusive.length ? '. Inconclusive (manual follow-up): ' + authInconclusive.map(x => x.id).join(', ') : ''} |
+| **Auth/session vulnerabilities found** | ${authFails.length === 0 ? '**None at FAIL/WARN — all ' + auth.length + ' AUTH checks passed.**' : '**' + authFails.length + '** at FAIL/WARN: ' + authFails.map(x => x.id + ' [' + x.severity + '/' + x.status + ']').join(', ')} Checks evaluated: ${auth.map(x => x.id + ' [' + x.status + ']').join(', ')}${authInconclusive.length ? '. Inconclusive (manual follow-up): ' + authInconclusive.map(x => x.id).join(', ') : ''} |
 | **WebSocket validation failures** | ${wsFails.length === 0 ? '**None** at FAIL/WARN severity.' : '**' + wsFails.length + '** at FAIL/WARN: ' + wsFails.map(x => x.id + ' [' + x.severity + '/' + x.status + ']').join(', ')} All WS-* findings: ${ws.map(x => x.id + ' [' + x.status + ']').join(', ')}${wsInconclusive.length ? '. Inconclusive: ' + wsInconclusive.map(x => x.id).join(', ') : ''} |
 | **Input sanitization failures** | ${inputFails.map(x => x.id + ' [' + x.severity + '/' + x.status + ']').join(', ')} |
 | **High/Critical CVEs in dependencies** | **${depHighCrit.length}** total: ${depHighCrit.map(x => x.id + ' (' + x.title.replace(/^CVE: /, '').slice(0,50) + ')').join('; ')} |

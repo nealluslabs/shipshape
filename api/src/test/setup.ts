@@ -8,6 +8,21 @@ beforeAll(async () => {
   // Ensure test environment
   process.env.NODE_ENV = 'test'
 
+  // Safety guard: refuse to TRUNCATE if DATABASE_URL is not clearly a test DB.
+  // Previously this setup ran an unconditional TRUNCATE against whatever
+  // DATABASE_URL pointed at — which, when developers run `pnpm test` against
+  // the dev .env.local, wiped the seeded dev DB and silently broke every
+  // probe / e2e session relying on `dev@ship.local` and the 'Welcome to Ship'
+  // seed wiki. This guard requires "_test" anywhere in the connection string.
+  const dbUrl = process.env.DATABASE_URL ?? ''
+  if (!/_test\b|_test$|test_/.test(dbUrl)) {
+    throw new Error(
+      `[test/setup.ts] Refusing to TRUNCATE: DATABASE_URL does not look like a test DB ` +
+      `(must contain "_test"). Got: "${dbUrl.replace(/:[^@]+@/, ':***@')}". ` +
+      `Point DATABASE_URL at a dedicated test database before running the suite.`
+    )
+  }
+
   // Clean up test data from previous runs to prevent duplicate key errors
   // Use TRUNCATE CASCADE which is faster and bypasses row-level triggers
   // (audit_logs has AU-9 compliance triggers preventing DELETE)

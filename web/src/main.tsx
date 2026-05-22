@@ -24,6 +24,8 @@ import { ProjectsProvider } from '@/contexts/ProjectsContext';
 import { ArchivedPersonsProvider } from '@/contexts/ArchivedPersonsContext';
 import { CurrentDocumentProvider } from '@/contexts/CurrentDocumentContext';
 import { UploadProvider } from '@/contexts/UploadContext';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { OfflineIndicator } from '@/components/OfflineIndicator';
 import { LoginPage } from '@/pages/Login';
 import { AppLayout } from '@/pages/App';
 import { DocumentsPage } from '@/pages/Documents';
@@ -140,22 +142,33 @@ function SuperAdminRoute({ children }: { children: React.ReactNode }) {
 function App() {
   return (
     <Routes>
-      {/* Truly public routes - no AuthProvider wrapper */}
+      {/* Truly public routes — wrapped in an ErrorBoundary so a render
+          failure in the anonymous feedback flow can recover rather than
+          white-screening the user. */}
       <Route
         path="/feedback/:programId"
-        element={<PublicFeedbackPage />}
+        element={
+          <ErrorBoundary>
+            <PublicFeedbackPage />
+          </ErrorBoundary>
+        }
       />
-      {/* Routes that need AuthProvider (even if some are public) */}
+      {/* Authenticated provider stack + everything below — wrapped in an
+          ErrorBoundary so failures in WorkspaceProvider / AuthProvider /
+          RealtimeEventsProvider initialization or any descendant render
+          path surface a recoverable fallback instead of a white screen. */}
       <Route
         path="/*"
         element={
-          <WorkspaceProvider>
-            <AuthProvider>
-              <RealtimeEventsProvider>
-                <AppRoutes />
-              </RealtimeEventsProvider>
-            </AuthProvider>
-          </WorkspaceProvider>
+          <ErrorBoundary>
+            <WorkspaceProvider>
+              <AuthProvider>
+                <RealtimeEventsProvider>
+                  <AppRoutes />
+                </RealtimeEventsProvider>
+              </AuthProvider>
+            </WorkspaceProvider>
+          </ErrorBoundary>
         }
       />
     </Routes>
@@ -264,6 +277,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     >
       <ToastProvider>
         <MutationErrorToast />
+        <OfflineIndicator />
         <BrowserRouter>
           <ReviewQueueProvider>
             <App />

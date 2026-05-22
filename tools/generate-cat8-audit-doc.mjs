@@ -50,6 +50,8 @@ const fmtFinding = (x) =>
 
 let out = `# Category 8: Security Audit — Baseline
 
+Improvement proof for the two verified fixes is documented in [\`cat8-security-improvement.md\`](cat8-security-improvement.md).
+
 ## How the probe was run
 
 | Field | Value |

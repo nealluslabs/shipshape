@@ -34,6 +34,32 @@ Local setup has two supported paths:
 
 During local setup, the important non-obvious detail was that the API needs a credentialed `DATABASE_URL` when the local Postgres instance requires password auth. The app itself loads environment variables from `api/.env.local` and `api/.env`.
 
+Local runtime reference:
+
+| Service | Default local endpoint | Notes |
+|---|---|---|
+| Web app | `http://localhost:5173` | Vite dev server for the React frontend |
+| API | `http://localhost:3000` | Express server; frontend proxies API calls here in local development |
+| PostgreSQL | `localhost:5432` | Database named by `DATABASE_URL` |
+| WebSockets | `ws://localhost:3000/events`, `ws://localhost:3000/collaboration/:doc` | Presence/events and Yjs collaboration share the API host |
+
+Important environment variables and setup notes:
+
+| Item | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string; must include username/password when local Postgres requires password auth |
+| `SESSION_SECRET` | Signs/verifies session-related data |
+| `CORS_ORIGIN` | Frontend origin allowed by API CORS configuration |
+| `api/.env.local` | Local API environment file loaded during development |
+| `api/.env` | Fallback API environment file |
+
+README/setup gaps found during orientation:
+
+- Local PostgreSQL may require password authentication even when a README example assumes trust/local auth, so `DATABASE_URL` needs credentials.
+- Test runs should use an isolated test database; otherwise seed/test helpers can affect the same dev database used for manual QA.
+- Production startup is AWS-oriented and can expect AWS SSM-backed secrets unless deployment-specific env handling is configured.
+- Non-AWS deployment targets such as DigitalOcean need explicit environment variables and feature gates for AWS-coupled services.
+
 Key documentation themes from `docs/`:
 
 - Ship deliberately uses a unified document model: most product entities are rows in `documents`.
@@ -72,6 +98,8 @@ Package relationship diagram:
                                   +----------------+
 ```
 
+At runtime, `web/` calls `api/` over HTTP and WebSockets; at compile time, both packages consume `shared/` so the client and server agree on domain names, API response shapes, and document-property contracts. The API persists the unified document model in PostgreSQL.
+
 ### 2. Data Model
 
 The database schema lives primarily in `api/src/db/schema.sql`, with migrations under `api/src/db/migrations/`.
@@ -95,13 +123,19 @@ The central idea is "everything is a document." A document row has common column
 
 The `document_type` discriminator tells the application how to interpret each row:
 
-- `issue`: work item with state, priority, assignee, source, and ticket number.
-- `project`: time-bounded deliverable with ICE and ownership properties.
-- `program`: long-lived initiative or product area.
-- `sprint`: stored week/sprint document with sprint properties.
-- `person`: content-layer person profile, linked to `users` through `properties.user_id`.
-- `weekly_plan`, `weekly_retro`, `standup`, `weekly_review`: accountability and weekly workflow documents.
-- `wiki`: general documentation content.
+| `document_type` | Product meaning | Common type-specific fields |
+|---|---|---|
+| `wiki` | General documentation content | Freeform editor content and visibility |
+| `issue` | Work item / ticket | State, priority, assignee, source, ticket number |
+| `project` | Time-bounded deliverable | Owner, ICE score, dates, status |
+| `program` | Long-lived initiative or product area | Program metadata and related projects |
+| `sprint` | Week/sprint planning record | Week number, sprint number, date range |
+| `person` | Content-layer person profile | `properties.user_id`, role/profile metadata |
+| `weekly_plan` | Weekly planning document | Week number, goals, allocations |
+| `weekly_retro` | Weekly retrospective document | Week number, retro answers/history |
+| `standup` | Daily/weekly status document | Status fields and week linkage |
+| `weekly_review` | Accountability review document | Review state, score, manager notes |
+| `feedback` | Feedback / review artifact | Feedback text and relationship metadata |
 
 Relationships are represented by `document_associations` rather than many direct foreign keys. Common relationship types are `program`, `project`, `sprint`, and `parent`. This supports flexible graph-like relationships such as an issue belonging to a project and sprint, a project belonging to a program, or a sub-issue having a parent issue.
 
@@ -186,6 +220,15 @@ Shared types are exported from `@ship/shared` and used by both packages. Example
 - Utility types: route and UI code use `Partial`, `Pick`, and related object-shape helpers in update flows.
 - Generics: API helpers and React Query hooks use generic response/query typing patterns.
 - Type guards: `isCascadeWarningError()` in `web/src/hooks/useIssuesQuery.ts` narrows unknown errors to the custom `CascadeWarningError`.
+
+Concrete TypeScript references:
+
+| File | Pattern observed | Why it matters |
+|---|---|---|
+| `shared/src/types/document.ts` | `DocumentType`, visibility types, document property contracts | Shared source of truth for how `document_type` and JSONB `properties` are interpreted across client and server |
+| `shared/src/types/api.ts` | `ApiResponse<T>` and API error shape | Keeps frontend API helpers and backend responses aligned |
+| `web/src/hooks/useIssuesQuery.ts` | React Query generics and `isCascadeWarningError()` type guard | Narrows unknown API errors into actionable UI states |
+| `api/src/routes/issues.ts` | Zod validation and SQL row-to-domain mapping | Shows the main type boundary where runtime database rows become typed route responses |
 
 Patterns that required closer reading:
 

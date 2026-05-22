@@ -1,6 +1,8 @@
 # DigitalOcean Deployment Runbook
 
-End-to-end checklist for deploying `shipshape/digitalocean-deploy` to a DO App Platform app + Managed Postgres, then running the Cat 8 security probe against the live instance.
+End-to-end guide for deploying `shipshape/digitalocean-deploy` to a DigitalOcean Droplet using Docker Compose, then running the Cat 8 security probe against the live instance.
+
+**Live deployment:** `http://107.170.33.89`
 
 ## 1. Branch contents
 
@@ -13,98 +15,142 @@ End-to-end checklist for deploying `shipshape/digitalocean-deploy` to a DO App P
 | File-uploads feature gate | [`api/src/routes/files.ts`](../api/src/routes/files.ts) | `FILE_STORAGE_PROVIDER=disabled` returns 501; default in prod. |
 | AI-analysis feature gate | [`api/src/services/ai-analysis.ts`](../api/src/services/ai-analysis.ts), [`api/src/routes/ai.ts`](../api/src/routes/ai.ts) | `AI_PROVIDER=disabled` returns 501 from analyze routes; `/status` still works. |
 | PIV / CAIA feature gate | [`api/src/services/caia.ts`](../api/src/services/caia.ts) | `CAIA_ENABLED=true` required to enable; otherwise short-circuits before any Secrets Manager call. |
+| `COOKIE_SECURE` gate | [`api/src/app.ts`](../api/src/app.ts), [`api/src/routes/auth.ts`](../api/src/routes/auth.ts), [`api/src/middleware/auth.ts`](../api/src/middleware/auth.ts), [`api/src/routes/invites.ts`](../api/src/routes/invites.ts) | `COOKIE_SECURE=false` allows session cookies to work over HTTP (Droplet has no TLS). |
 | Probe self-throttle | [`tools/security-probe.mjs`](../tools/security-probe.mjs) | `PROBE_THROTTLE_MS=700` keeps the probe under prod's 100/min API rate limit. |
 | Probe env-var URLs | [`tools/security-probe.mjs`](../tools/security-probe.mjs) | `API_URL` / `WEB_URL` / `PROBE_EMAIL` / `PROBE_PASSWORD` let the probe target any host. |
-| DO-specific Dockerfile | [`Dockerfile.do`](../Dockerfile.do) | Uses Docker Hub, no gov-VPN SSL workarounds. |
-| DO App Platform spec | [`.do/app.yaml`](../.do/app.yaml) | One-shot app + DB config for `doctl apps create`. |
+| Multi-stage API Dockerfile | [`Dockerfile.do`](../Dockerfile.do) | Builder stage compiles TypeScript; runtime stage copies artifacts + prod deps only. |
+| Multi-stage web Dockerfile | [`Dockerfile.web.do`](../Dockerfile.web.do) | Builder stage runs Vite build; runtime stage is nginx serving static assets. |
+| nginx config | [`nginx.do.conf`](../nginx.do.conf) | Proxies `/api`, `/health`, `/collaboration`, and `/events` (WebSocket) to the API container. |
+| Docker Compose spec | [`docker-compose.do.yml`](../docker-compose.do.yml) | Defines postgres, api, and web services. Credentials come from `.env`. |
 
 ## 2. Prerequisites
 
-- A DigitalOcean account
-- `doctl` installed and authenticated (`doctl auth init`)
-- A GitHub fork/clone of this repo with `shipshape/digitalocean-deploy` pushed
-- 32 bytes of randomness for `SESSION_SECRET`: `openssl rand -hex 32`
+- A DigitalOcean Droplet running Ubuntu (1 vCPU / 2 GB RAM minimum)
+- Docker installed on the Droplet (`curl -fsSL https://get.docker.com | sh`)
+- SSH access to the Droplet
+- The repo cloned on the Droplet from `https://labs.gauntletai.com/deaniwuchukwu/shipshape.git`
 
 ## 3. Required environment variables
 
-Set these as secrets in the App Platform config (or via `doctl apps update`):
+Create a `.env` file in the repo root on the Droplet. **Do not commit this file.**
 
-| Var | Required | Value |
-|---|---|---|
-| `NODE_ENV` | yes | `production` |
-| `SECRET_PROVIDER` | yes | `env` (skips AWS SSM) |
-| `DATABASE_URL` | yes | DO Managed Postgres connection string (set automatically if you use the `databases:` block in `.do/app.yaml`) |
-| `SESSION_SECRET` | yes | `openssl rand -hex 32` output |
-| `CORS_ORIGIN` | yes | URL of the web frontend (e.g. `https://app.example.com`) |
-| `PORT` | yes | `8080` (matches Dockerfile.do `EXPOSE`) |
-| `FILE_STORAGE_PROVIDER` | no | `disabled` (default in prod). Set to `s3` or `spaces` only if you wire that backend up. |
-| `AI_PROVIDER` | no | `disabled` (default in prod). Set to `bedrock` only with AWS credentials. |
-| `CAIA_ENABLED` | no | `false` (default). PIV smart-card auth stays off. |
+| Var | Value |
+|---|---|
+| `NODE_ENV` | `production` |
+| `SECRET_PROVIDER` | `env` (skips AWS SSM) |
+| `SESSION_SECRET` | `openssl rand -hex 32` output |
+| `CORS_ORIGIN` | `http://107.170.33.89` |
+| `PORT` | `8080` |
+| `COOKIE_SECURE` | `false` (HTTP-only Droplet) |
+| `FILE_STORAGE_PROVIDER` | `disabled` |
+| `AI_PROVIDER` | `disabled` |
+| `CAIA_ENABLED` | `false` |
+| `POSTGRES_DB` | `shipshape` |
+| `POSTGRES_USER` | `ship` |
+| `POSTGRES_PASSWORD` | *(choose a password)* |
+
+`DATABASE_URL` is constructed automatically by `docker-compose.do.yml` from the `POSTGRES_*` vars — do not set it manually.
 
 ## 4. Deploy
 
-Either:
-
 ```bash
-# Edit .do/app.yaml: replace <your-github-org>/<your-repo> with your fork
-doctl apps create --spec .do/app.yaml
+# SSH into the Droplet
+ssh root@107.170.33.89
+
+# Clone and checkout
+git clone https://labs.gauntletai.com/deaniwuchukwu/shipshape.git
+cd shipshape
+git checkout shipshape/digitalocean-deploy
+
+# Create .env (fill in SESSION_SECRET and POSTGRES_PASSWORD)
+nano .env
+
+# Build and start all services (postgres, api, web)
+docker compose -f docker-compose.do.yml up -d --build
 ```
 
-Or in the App Platform UI: "Create App" → "From GitHub" → point at the repo + branch → DO will detect `Dockerfile.do` and `.do/app.yaml` automatically.
+The first build takes ~3 minutes (TypeScript compilation inside Docker). On subsequent deploys:
 
-The first deploy takes ~5 minutes (Docker build + DB provision + migrate-on-boot). The `health_check` block in the spec means App Platform will retry if the API fails to come up within ~90 seconds.
+```bash
+git pull
+docker compose -f docker-compose.do.yml build --no-cache api web
+docker compose -f docker-compose.do.yml up -d
+```
 
 ## 5. Verify the deploy
 
 ```bash
-# Replace with the URL DO assigned to your app
-API_URL=https://api.<your-app>.ondigitalocean.app
-
-curl -s $API_URL/health   # → {"status":"ok"}
-
-# Confirm feature gates are off (these all return 501)
-curl -s -o /dev/null -w "%{http_code}\n" $API_URL/api/files/upload -X POST -H "Content-Type: application/json"
-# → 401 (auth first) — then after login: 501 FEATURE_DISABLED
-
-curl -s $API_URL/api/ai/status -b "session=..."
-# → {"available":false}
+curl http://107.170.33.89/health
+# → {"status":"ok"}
 ```
 
-## 6. Seed the deployed DB (for graders / smoke runs)
+Open `http://107.170.33.89` in a browser — you should see the ShipShape login page.
 
-The probe authenticates as `dev@ship.local`. You'll need to seed the deployed DB once:
+## 6. Seed the deployed DB
+
+The probe authenticates as `dev@ship.local`. Seed the DB once after first deploy:
 
 ```bash
-# Run from your local checkout pointed at the DO database URL:
-DATABASE_URL="$DO_DB_URL" pnpm --filter @ship/api db:seed
-DATABASE_URL="$DO_DB_URL" node tools/seed-audit-fixture.mjs
+# Step 1: base seed (creates workspace, 11 users, documents)
+docker compose -f docker-compose.do.yml exec api node dist/db/seed.js
+
+# Step 2: top up to audit_report.md totals (20 users / 688 docs)
+docker compose -f docker-compose.do.yml exec api mkdir -p /app/tools
+docker compose -f docker-compose.do.yml exec api sh -c \
+  "echo 'DATABASE_URL=postgresql://ship:<POSTGRES_PASSWORD>@postgres:5432/shipshape?sslmode=disable' > /app/api/.env.local"
+# Replace <POSTGRES_PASSWORD> with the exact value from the Droplet's .env file.
+docker cp tools/seed-audit-fixture.mjs shipshape-api-1:/app/tools/seed-audit-fixture.mjs
+docker compose -f docker-compose.do.yml exec api node /app/tools/seed-audit-fixture.mjs
 ```
 
-This produces the same 20 users / 688 docs / etc. dataset the local audit was run against.
+Expected output from step 2:
+```
+Users: 20 ← 20  ✓
+Documents: 688 ← 688  ✓
+Issues: 104 ← 104  ✓
+```
 
-## 7. Run the Cat 8 security probe against DO
+Login credentials: `dev@ship.local` / `admin123`
+
+## 7. Run the Cat 8 security probe against the live instance
 
 ```bash
-API_URL=https://api.<your-app>.ondigitalocean.app \
-WEB_URL=https://app.<your-app>.ondigitalocean.app \
+# From a local checkout of the repo (shipshape/digitalocean-deploy branch)
+API_URL=http://107.170.33.89 \
+WEB_URL=http://107.170.33.89 \
 PROBE_EMAIL=dev@ship.local \
-PROBE_PASSWORD='<the seeded password>' \
+PROBE_PASSWORD=admin123 \
 PROBE_THROTTLE_MS=700 \
 pnpm security:audit
 ```
 
-`PROBE_THROTTLE_MS=700` spaces probe HTTP calls so the run stays under the production 100/min rate limit. Without it, the probe gets 429s and reports false-positive failures.
+On Windows PowerShell:
 
-Outputs land in `tools/security-results/probe.json` (machine-readable) and `tools/security-results/probe-latest.md` (per-run scratchpad).
+```powershell
+$env:API_URL="http://107.170.33.89"
+$env:WEB_URL="http://107.170.33.89"
+$env:PROBE_EMAIL="dev@ship.local"
+$env:PROBE_PASSWORD="admin123"
+$env:PROBE_THROTTLE_MS="700"
+pnpm security:audit
+```
 
-Expected against the deployed instance: same FAIL/PASS pattern as the after-state captured in `tools/security-results/after.json` from local runs (HDR-004 PASS, INPUT-001 PASS, INPUT-004 PASS, WS-004 PASS, AUTH-* PASS, 10 dep CVEs FAIL).
+`PROBE_THROTTLE_MS=700` spaces probe HTTP calls to stay under the 100/min rate limit. Without it, the probe gets 429s and reports false-positive failures.
 
-## 8. What's still AWS-coupled and OFF on DO
+Outputs land in:
+- `tools/security-results/probe-latest.md` — human-readable per-run scratchpad
+- `tools/security-results/probe.json` — machine-readable result (the authoritative output reviewers should reference)
 
-By design these features return 501 unless you explicitly enable them:
+Note: dependency CVE results (`DEP-*`) are produced by `pnpm audit` against the reviewer's local lockfile. Run the probe from the same branch and commit that was deployed (`shipshape/digitalocean-deploy`) to ensure the lockfile matches.
+
+Expected results: same FAIL/PASS pattern as the after-state in `tools/security-results/after.json` (HDR-004 PASS, INPUT-001 PASS, INPUT-004 PASS, WS-004 PASS, AUTH-* PASS, 10 dep CVEs FAIL).
+
+## 8. What's still AWS-coupled and OFF by default
+
+By design these features return 501 unless explicitly enabled:
 
 - File uploads (S3)
 - AI analysis (Bedrock)
 - PIV smart-card auth (CAIA / Secrets Manager)
 
-Re-enabling any of them is a separate code change — see the feature-gate files listed in section 1.
+Re-enabling any of them requires setting the corresponding feature-gate env var and providing AWS credentials. See the feature-gate files listed in section 1.

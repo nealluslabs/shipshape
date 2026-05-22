@@ -13,9 +13,28 @@ import { analyzePlan, analyzeRetro, isAiAvailable, checkRateLimit } from '../ser
 type RouterType = ReturnType<typeof Router>;
 const router: RouterType = Router();
 
-// GET /api/ai/status - Check if AI analysis is available
+// /status stays open even when AI is disabled — the client uses it to decide
+// whether to show the UI. Returns { available: false } in that case.
 router.get('/status', authMiddleware, (_req: Request, res: Response) => {
   res.json({ available: isAiAvailable() });
+});
+
+// Other AI routes (analyze-plan / analyze-retro) return 501 when AI is
+// disabled, so callers see a clean "feature off" signal rather than a
+// rate-limit-then-timeout when Bedrock isn't reachable.
+router.use((req, res, next) => {
+  if (req.path === '/status') return next();
+  if (!isAiAvailable()) {
+    res.status(501).json({
+      success: false,
+      error: {
+        code: 'FEATURE_DISABLED',
+        message: 'AI analysis is not available on this deployment. Set AI_PROVIDER to bedrock (with AWS credentials) to enable.',
+      },
+    });
+    return;
+  }
+  next();
 });
 
 // POST /api/ai/analyze-plan - Analyze weekly plan quality

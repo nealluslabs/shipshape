@@ -16,11 +16,24 @@ import { extractText } from '../utils/document-content.js';
 const MODEL_ID = 'global.anthropic.claude-opus-4-5-20251101-v1:0';
 const REGION = 'us-east-1';
 
+// Feature gate. AI analysis is AWS Bedrock-coupled. On hosts without Bedrock
+// access (DigitalOcean, etc.) the service is disabled by default in production.
+//   AI_PROVIDER=disabled (default in prod) → all AI routes report unavailable
+//   AI_PROVIDER=bedrock                    → use AWS Bedrock (existing path)
+//   AI_PROVIDER=anthropic                  → reserved; not yet wired
+// In non-production, default is "bedrock" so dev workflows keep working when
+// AWS credentials are present.
+const AI_PROVIDER = (
+  process.env.AI_PROVIDER ??
+  (process.env.NODE_ENV === 'production' ? 'disabled' : 'bedrock')
+).toLowerCase();
+
 // Lazy-initialize client (fails gracefully if AWS credentials unavailable)
 let bedrockClient: BedrockRuntimeClient | null = null;
 let clientInitFailed = false;
 
 function getClient(): BedrockRuntimeClient | null {
+  if (AI_PROVIDER !== 'bedrock') return null;
   if (clientInitFailed) return null;
   if (bedrockClient) return bedrockClient;
 

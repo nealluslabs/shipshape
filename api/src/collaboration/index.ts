@@ -742,7 +742,21 @@ export function setupCollaboration(server: Server) {
       rateLimitViolations.delete(ws);
       recordMessage(ws);
 
-      handleMessage(ws, new Uint8Array(data), docName, doc, aw);
+      // Yjs message decoding throws on malformed varints (lib0
+      // "Integer out of Range"). Without this try/catch the exception
+      // bubbles out of the ws.on('message') handler and crashes the
+      // entire API process — captured as WS-004 FAIL in the Cat 8
+      // probe. Close the offending connection cleanly with 1003
+      // (Unsupported Data) and keep the server up.
+      try {
+        handleMessage(ws, new Uint8Array(data), docName, doc, aw);
+      } catch (err) {
+        console.warn(
+          `[Collaboration] Malformed message on doc=${docName}, closing WS:`,
+          err instanceof Error ? err.message : err
+        );
+        try { ws.close(1003, 'Malformed message'); } catch { /* already closing */ }
+      }
     });
 
     ws.on('close', () => {

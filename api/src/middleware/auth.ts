@@ -241,7 +241,7 @@ export async function authMiddleware(
     if (inactivityMs > COOKIE_REFRESH_THRESHOLD_MS) {
       res.cookie('session_id', sessionId, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: process.env.COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production',
         sameSite: 'strict',
         maxAge: SESSION_TIMEOUT_MS,
         path: '/',

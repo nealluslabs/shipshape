@@ -245,7 +245,7 @@ router.post('/:token/accept', async (req: Request, res: Response): Promise<void>
     // Set cookie
     res.cookie('session_id', sessionId, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: process.env.COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       maxAge: SESSION_TIMEOUT_MS,
     });

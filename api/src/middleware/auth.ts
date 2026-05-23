@@ -3,15 +3,19 @@ import crypto from 'crypto';
 import { pool } from '../db/client.js';
 import { SESSION_TIMEOUT_MS, ABSOLUTE_SESSION_TIMEOUT_MS, ERROR_CODES, HTTP_STATUS } from '@ship/shared';
 
-// Extend Express Request to include session info
+// Extend Express Request to include session info populated by authMiddleware.
+// Declared as required (not optional) so route handlers downstream of the
+// middleware can read these fields without non-null assertions. authMiddleware
+// short-circuits with 401 before next() if any field cannot be populated, so
+// downstream handlers always see real values at runtime.
 declare global {
   namespace Express {
     interface Request {
-      sessionId?: string;
-      userId?: string;
-      workspaceId?: string;
-      isSuperAdmin?: boolean;
-      isApiToken?: boolean; // True when authenticated via API token
+      sessionId: string;
+      userId: string;
+      workspaceId: string;
+      isSuperAdmin: boolean;
+      isApiToken: boolean; // True when authenticated via API token
     }
   }
 }

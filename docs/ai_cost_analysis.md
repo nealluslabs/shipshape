@@ -35,6 +35,6 @@ Some early suggestions were too broad or assumed the wrong runtime context. For 
 
 ## Lessons Learned
 
-The best workflow was to use AI for hypotheses and structure, then confirm every claim with source inspection or command output. I learned to keep stronger separation between audit baselines, improvement proofs, final integrated branches, and deployment-specific follow-up changes.
+The best workflow was to use AI for hypotheses and structure, then confirm every claim with source inspection or command output. I learned to keep stronger separation between audit baselines, improvement proofs, category evidence branches, and the final integrated `master` branch that actually gets deployed.
 
 For future projects, I would keep a stricter run log from the beginning: branch name, command, timestamp, dataset, environment variables, and output artifact for every measurement. That would reduce confusion and make final reporting easier.

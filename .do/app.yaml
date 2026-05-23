@@ -3,8 +3,8 @@
 # Or paste into the App Platform UI when creating from this repo.
 #
 # This spec assumes:
-#   - Branch shipshape/digitalocean-deploy (which integrates all Cat 1–8
-#     improvements + the deploy-readiness fixes)
+#   - Branch master (which integrates all Cat 1–8 improvements +
+#     the deploy-readiness fixes)
 #   - DO Managed Postgres database created separately and its connection
 #     string set as SHIP_DATABASE_URL in the App Platform secret config
 #   - SESSION_SECRET generated and set as a secret (32+ random bytes)
@@ -23,7 +23,7 @@ services:
   - name: api
     gitlab:
       repo: deaniwuchukwu/shipshape
-      branch: shipshape/digitalocean-deploy
+      branch: master
       deploy_on_push: true
     dockerfile_path: Dockerfile.do
     instance_count: 1

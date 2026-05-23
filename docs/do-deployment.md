@@ -1,12 +1,12 @@
 # DigitalOcean Deployment Runbook
 
-End-to-end guide for deploying `shipshape/digitalocean-deploy` to a DigitalOcean Droplet using Docker Compose, then running the Cat 8 security probe against the live instance.
+End-to-end guide for deploying `master` to a DigitalOcean Droplet using Docker Compose, then running the Cat 8 security probe against the live instance.
 
 **Live deployment:** `http://107.170.33.89`
 
 ## 1. Branch contents
 
-`shipshape/digitalocean-deploy` is branched off `shipshape/final` (the integration of Cat 1–8) and adds these deploy-readiness changes:
+These deploy-readiness changes are now merged into `master`:
 
 | Change | File | Why |
 |---|---|---|
@@ -60,7 +60,7 @@ ssh root@107.170.33.89
 # Clone and checkout
 git clone https://labs.gauntletai.com/deaniwuchukwu/shipshape.git
 cd shipshape
-git checkout shipshape/digitalocean-deploy
+git checkout master
 
 # Create .env (fill in SESSION_SECRET and POSTGRES_PASSWORD)
 nano .env
@@ -72,9 +72,8 @@ docker compose -f docker-compose.do.yml up -d --build
 The first build takes ~3 minutes (TypeScript compilation inside Docker). On subsequent deploys:
 
 ```bash
-git pull
-docker compose -f docker-compose.do.yml build --no-cache api web
-docker compose -f docker-compose.do.yml up -d
+git pull origin master
+docker compose -f docker-compose.do.yml up -d --build
 ```
 
 ## 5. Verify the deploy
@@ -115,7 +114,7 @@ Login credentials: `dev@ship.local` / `admin123`
 ## 7. Run the Cat 8 security probe against the live instance
 
 ```bash
-# From a local checkout of the repo (shipshape/digitalocean-deploy branch)
+# From a local checkout of the repo (master branch)
 API_URL=http://107.170.33.89 \
 WEB_URL=http://107.170.33.89 \
 PROBE_EMAIL=dev@ship.local \
@@ -141,7 +140,7 @@ Outputs land in:
 - `tools/security-results/probe-latest.md` — human-readable per-run scratchpad
 - `tools/security-results/probe.json` — machine-readable result (the authoritative output reviewers should reference)
 
-Note: dependency CVE results (`DEP-*`) are produced by `pnpm audit` against the reviewer's local lockfile. Run the probe from the same branch and commit that was deployed (`shipshape/digitalocean-deploy`) to ensure the lockfile matches.
+Note: dependency CVE results (`DEP-*`) are produced by `pnpm audit` against the reviewer's local lockfile. Run the probe from the same branch and commit that was deployed (`master`) to ensure the lockfile matches.
 
 Expected results: same FAIL/PASS pattern as the after-state in `tools/security-results/after.json` (HDR-004 PASS, INPUT-001 PASS, INPUT-004 PASS, WS-004 PASS, AUTH-* PASS, 10 dep CVEs FAIL).
 

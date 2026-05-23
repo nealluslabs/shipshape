@@ -2,6 +2,7 @@ packages:
   - api
   - web
   - shared
+  - reviewer-dashboard
 
 ignoredBuiltDependencies:
   - '@scarf/scarf'

@@ -301,7 +301,7 @@ export function AppLayout() {
           <div className="relative mb-4">
             <button
               onClick={() => setWorkspaceSwitcherOpen(!workspaceSwitcherOpen)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/20 text-accent hover:bg-accent/30 transition-colors"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white hover:bg-accent-hover transition-colors"
               title={currentWorkspace?.name || 'Select workspace'}
             >
               {currentWorkspace?.name?.charAt(0).toUpperCase() || 'W'}

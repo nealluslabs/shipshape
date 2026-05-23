@@ -1399,7 +1399,7 @@ function IssueRowContent({ issue, visibleColumns, sprints, onSprintChange, isOut
                   e.stopPropagation();
                   onAddToContext();
                 }}
-                className="flex-shrink-0 p-1 rounded hover:bg-accent/20 text-accent opacity-100 transition-colors"
+                className="flex-shrink-0 p-1 rounded hover:bg-border/50 text-muted hover:text-foreground opacity-100 transition-colors"
                 title="Add to current context"
                 aria-label={`Add "${issue.title}" to context`}
               >

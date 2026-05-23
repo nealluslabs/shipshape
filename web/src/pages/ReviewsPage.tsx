@@ -1095,7 +1095,7 @@ function ReviewPanel({
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted">{selectedCell.weekName} &middot; {isRetroMode ? 'Retro' : 'Plan'}</span>
             {batchMode && (
-              <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+              <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-white">
                 {batchMode.currentIndex + 1} of {batchMode.queue.length}
               </span>
             )}

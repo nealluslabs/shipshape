@@ -20,8 +20,9 @@ These deploy-readiness changes are now merged into `master`:
 | Probe env-var URLs | [`tools/security-probe.mjs`](../tools/security-probe.mjs) | `API_URL` / `WEB_URL` / `PROBE_EMAIL` / `PROBE_PASSWORD` let the probe target any host. |
 | Multi-stage API Dockerfile | [`Dockerfile.do`](../Dockerfile.do) | Builder stage compiles TypeScript; runtime stage copies artifacts + prod deps only. |
 | Multi-stage web Dockerfile | [`Dockerfile.web.do`](../Dockerfile.web.do) | Builder stage runs Vite build; runtime stage is nginx serving static assets. |
+| Reviewer dashboard Dockerfile | [`Dockerfile.reviewer.do`](../Dockerfile.reviewer.do) | Builds the static reviewer dashboard and serves it via nginx on port 8081. |
 | nginx config | [`nginx.do.conf`](../nginx.do.conf) | Proxies `/api`, `/health`, `/collaboration`, and `/events` (WebSocket) to the API container. |
-| Docker Compose spec | [`docker-compose.do.yml`](../docker-compose.do.yml) | Defines postgres, api, and web services. Credentials come from `.env`. |
+| Docker Compose spec | [`docker-compose.do.yml`](../docker-compose.do.yml) | Defines postgres, api, web, and reviewer services. Credentials come from `.env`. |
 
 ## 2. Prerequisites
 
@@ -84,6 +85,8 @@ curl http://107.170.33.89/health
 ```
 
 Open `http://107.170.33.89` in a browser — you should see the ShipShape login page.
+
+Open `http://107.170.33.89:8081` in a browser — you should see the reviewer dashboard with the docs sidebar.
 
 ## 6. Seed the deployed DB
 

@@ -46,6 +46,32 @@ function isValidUUID(id: string | string[] | undefined): boolean {
 type RouterType = ReturnType<typeof Router>;
 export const filesRouter: RouterType = Router();
 
+// Feature gate. File storage is AWS-coupled (S3) by default and won't work on
+// hosts without an S3 (or S3-compatible) backend until that backend is wired up.
+// `FILE_STORAGE_PROVIDER` selects the backend:
+//   disabled (default in prod) → all file routes return 501 with a clean message
+//   s3                          → AWS S3 (uses S3_UPLOADS_BUCKET / AWS_REGION)
+//   spaces                      → DigitalOcean Spaces (S3-compatible; not yet wired)
+//   local                       → local filesystem under api/uploads (dev only)
+// In non-production, default is "local" so dev workflows keep working.
+const FILE_STORAGE_PROVIDER = (
+  process.env.FILE_STORAGE_PROVIDER ??
+  (process.env.NODE_ENV === 'production' ? 'disabled' : 'local')
+).toLowerCase();
+filesRouter.use((req, res, next) => {
+  if (FILE_STORAGE_PROVIDER === 'disabled') {
+    res.status(501).json({
+      success: false,
+      error: {
+        code: 'FEATURE_DISABLED',
+        message: 'File uploads are not available on this deployment. Set FILE_STORAGE_PROVIDER to s3, spaces, or local to enable.',
+      },
+    });
+    return;
+  }
+  next();
+});
+
 // Validation schemas
 const uploadRequestSchema = z.object({
   filename: z.string().min(1).max(255),

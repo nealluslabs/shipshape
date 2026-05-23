@@ -77,6 +77,15 @@ function getRedirectUri(): string {
  * Fetches from Secrets Manager on each call (no caching)
  */
 export async function isCAIAConfigured(): Promise<boolean> {
+  // Feature gate. PIV / CAIA smart-card auth is government-specific and is
+  // off by default on hosts without AWS Secrets Manager access (DigitalOcean,
+  // etc.). Setting CAIA_ENABLED=true is the explicit opt-in — without it,
+  // we never even attempt the Secrets Manager fetch (which would fail and
+  // log noisily on DO).
+  if ((process.env.CAIA_ENABLED ?? '').toLowerCase() !== 'true') {
+    return false;
+  }
+
   // In local dev without Secrets Manager, fall back to env vars
   if (process.env.NODE_ENV !== 'production') {
     return !!(

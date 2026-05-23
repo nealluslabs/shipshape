@@ -1,0 +1,77 @@
+# DigitalOcean App Platform spec.
+# Apply with: doctl apps create --spec .do/app.yaml
+# Or paste into the App Platform UI when creating from this repo.
+#
+# This spec assumes:
+#   - Branch shipshape/digitalocean-deploy (which integrates all Cat 1–8
+#     improvements + the deploy-readiness fixes)
+#   - DO Managed Postgres database created separately and its connection
+#     string set as SHIP_DATABASE_URL in the App Platform secret config
+#   - SESSION_SECRET generated and set as a secret (32+ random bytes)
+#   - The AWS-coupled features (file uploads, AI analysis, PIV) are disabled
+#     by default; see env block below
+#
+# What is NOT in this spec on purpose:
+#   - AWS_REGION, SSM_*, BEDROCK_*, CAIA_*  → all disabled via feature gates
+#   - S3_UPLOADS_BUCKET                     → file uploads disabled
+#   - CDN_DOMAIN                            → not used on DO
+
+name: shipshape
+region: nyc
+
+services:
+  - name: api
+    gitlab:
+      repo: deaniwuchukwu/shipshape
+      branch: shipshape/digitalocean-deploy
+      deploy_on_push: true
+    dockerfile_path: Dockerfile.do
+    instance_count: 1
+    instance_size_slug: basic-xs
+    http_port: 8080
+    health_check:
+      http_path: /health
+      initial_delay_seconds: 20
+      period_seconds: 30
+      failure_threshold: 3
+    envs:
+      # ── Core / required ──────────────────────────────────────────────────
+      - key: NODE_ENV
+        value: production
+        scope: RUN_TIME
+      - key: SECRET_PROVIDER
+        value: env                     # tells api/src/config/ssm.ts to skip AWS SSM
+        scope: RUN_TIME
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        type: SECRET
+        # set via DO secret reference to the managed DB connection string
+      - key: SESSION_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: CORS_ORIGIN
+        scope: RUN_TIME
+        # set to https://<your-web-domain> once the web service is up
+        value: https://app.example.com
+
+      # ── Feature gates (off by default for DO demo) ───────────────────────
+      - key: FILE_STORAGE_PROVIDER
+        value: disabled
+        scope: RUN_TIME
+      - key: AI_PROVIDER
+        value: disabled
+        scope: RUN_TIME
+      - key: CAIA_ENABLED
+        value: 'false'
+        scope: RUN_TIME
+
+      # ── Optional: explicit port (already 8080 via PORT in Dockerfile) ────
+      - key: PORT
+        value: '8080'
+        scope: RUN_TIME
+
+databases:
+  - name: shipshape-db
+    engine: PG
+    version: '16'
+    production: false  # set to true when promoting to production tier

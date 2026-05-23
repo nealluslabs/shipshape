@@ -184,7 +184,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     // Set cookie with hardened security options
     res.cookie('session_id', sessionId, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: process.env.COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production',
       sameSite: 'strict', // Strict for government applications
       maxAge: SESSION_TIMEOUT_MS,
       path: '/',
@@ -240,7 +240,7 @@ router.post('/logout', authMiddleware, async (req: Request, res: Response): Prom
     // Clear cookie with same options used when setting it
     res.clearCookie('session_id', {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: process.env.COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production',
       sameSite: 'strict',
       path: '/',
     });
@@ -363,7 +363,7 @@ router.post('/extend-session', authMiddleware, async (req: Request, res: Respons
     // Refresh cookie with new maxAge (sliding expiration)
     res.cookie('session_id', req.sessionId, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: process.env.COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production',
       sameSite: 'strict',
       maxAge: SESSION_TIMEOUT_MS,
       path: '/',

@@ -40,6 +40,20 @@ export async function loadProductionSecrets(): Promise<void> {
     return; // Use .env files for local dev
   }
 
+  // Multi-cloud secret loading. SSM is one option; on DigitalOcean (or any
+  // host that injects env vars directly via its control plane), the env is
+  // already populated and there is no SSM to call. Gate behind an explicit
+  // SECRET_PROVIDER to keep that path opt-in and avoid blocking startup on a
+  // failed AWS call when there are no AWS credentials available.
+  //   SECRET_PROVIDER=ssm   → fetch from AWS Systems Manager Parameter Store
+  //   SECRET_PROVIDER=env   → trust env vars set by the platform (DO, fly.io, etc.)
+  //   unset                 → defaults to "env" (safest)
+  const provider = (process.env.SECRET_PROVIDER ?? 'env').toLowerCase();
+  if (provider !== 'ssm') {
+    console.log(`SECRET_PROVIDER=${provider}: skipping SSM lookup; using existing env vars.`);
+    return;
+  }
+
   const environment = process.env.ENVIRONMENT || 'prod';
   const basePath = `/ship/${environment}`;
 

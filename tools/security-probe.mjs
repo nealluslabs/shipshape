@@ -21,9 +21,11 @@
  *   # local dev (defaults)
  *   pnpm security:audit
  *
- *   # deployed staging (env vars)
+ *   # deployed staging (env vars) — set PROBE_THROTTLE_MS to stay under
+ *   # the production rate limit (100 req/min). 700ms = ~85 req/min, safe.
  *   API_URL=https://api.staging.example.com WEB_URL=https://app.staging.example.com \
  *     PROBE_EMAIL=probe@staging PROBE_PASSWORD="$STAGING_PROBE_PW" \
+ *     PROBE_THROTTLE_MS=700 \
  *     pnpm security:audit
  *
  *   # one-off override on a local run (CLI flag wins over env)
@@ -72,11 +74,33 @@ function finding(id, title, category, severity, status, description, reproductio
 }
 
 // ─── HTTP helpers ─────────────────────────────────────────────────────────────
+// Self-throttle. The probe averages ~50-80 HTTP requests per run. Against a
+// production deployment with a 100 req/min API limiter, an un-throttled run
+// trips 429s and the probe records false-positive failures. A small delay
+// before every probe-issued HTTP call keeps the run under the per-minute cap.
+//
+//   PROBE_THROTTLE_MS=<n>   minimum ms between probe HTTP requests
+//                           default 0 locally (E2E_TEST keeps limits at 10k/min)
+//                           recommended ~700ms against prod (≈85 req/min, safe under 100)
+// Note: the rate-limit / burst probe (HDR-003) and the WS hostile-payload
+// loops are intentionally fast and bypass this throttle — they're testing
+// that the limiter exists, so spacing them out would defeat the test.
+const THROTTLE_MS = parseInt(process.env.PROBE_THROTTLE_MS ?? '0', 10) || 0;
+let _lastReq = 0;
+async function throttle() {
+  if (THROTTLE_MS <= 0) return;
+  const wait = THROTTLE_MS - (Date.now() - _lastReq);
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  _lastReq = Date.now();
+}
+
 async function get(url, cookie = '') {
+  await throttle();
   return fetch(url, { headers: { Cookie: cookie }, redirect: 'manual' });
 }
 
 async function post(url, body, cookie = '', csrfToken = '') {
+  await throttle();
   return fetch(url, {
     method: 'POST',
     headers: {

@@ -13,13 +13,16 @@ beforeAll(async () => {
   // DATABASE_URL pointed at — which, when developers run `pnpm test` against
   // the dev .env.local, wiped the seeded dev DB and silently broke every
   // probe / e2e session relying on `dev@ship.local` and the 'Welcome to Ship'
-  // seed wiki. This guard requires "_test" anywhere in the connection string.
+  // seed wiki. Allow an explicit escape hatch for intentional non-standard
+  // test DB names via ALLOW_DB_TRUNCATE=1.
   const dbUrl = process.env.DATABASE_URL ?? ''
-  if (!/_test\b|_test$|test_/.test(dbUrl)) {
+  if (!/_test\b|_test$|test_/.test(dbUrl) && process.env.ALLOW_DB_TRUNCATE !== '1') {
+    const masked = dbUrl.replace(/:[^@]+@/, ':***@')
     throw new Error(
       `[test/setup.ts] Refusing to TRUNCATE: DATABASE_URL does not look like a test DB ` +
-      `(must contain "_test"). Got: "${dbUrl.replace(/:[^@]+@/, ':***@')}". ` +
-      `Point DATABASE_URL at a dedicated test database before running the suite.`
+      `(must contain "_test"). Got: "${masked}". ` +
+      `Point DATABASE_URL at a dedicated test database before running the suite, ` +
+      `or set ALLOW_DB_TRUNCATE=1 only if you intentionally know what you're truncating.`
     )
   }
 

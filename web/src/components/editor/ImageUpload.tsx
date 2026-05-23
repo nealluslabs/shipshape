@@ -110,6 +110,7 @@ async function handleImageUpload(
 
   // Generate unique upload ID for tracking navigation warnings
   const uploadId = crypto.randomUUID();
+  const placeholderTitle = `upload:${uploadId}`;
   registerUpload(uploadId, file.name);
 
   // Create a data URL for immediate preview
@@ -127,7 +128,7 @@ async function handleImageUpload(
     .setImage({
       src: dataUrl,
       alt: file.name,
-      title: file.name,
+      title: placeholderTitle,
     })
     .run();
 
@@ -156,7 +157,11 @@ async function handleImageUpload(
     let imagePos: number | null = null;
 
     doc.descendants((node: ProseMirrorNode, pos: number) => {
-      if (node.type.name === 'image' && node.attrs.src === dataUrl) {
+      if (
+        node.type.name === 'image' &&
+        node.attrs.src === dataUrl &&
+        node.attrs.title === placeholderTitle
+      ) {
         imagePos = pos;
         return false; // Stop searching
       }
@@ -170,6 +175,7 @@ async function handleImageUpload(
         src: result.cdnUrl.startsWith('http')
           ? result.cdnUrl
           : result.cdnUrl, // Relative URLs work via Vite proxy
+        title: file.name,
       });
       view.dispatch(transaction);
     }

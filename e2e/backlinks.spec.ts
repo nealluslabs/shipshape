@@ -1,20 +1,13 @@
 import { test, expect, Page } from './fixtures/isolated-env'
+import { login } from './fixtures/auth'
 import { triggerMentionPopup } from './fixtures/test-helpers'
+import { platformShortcut } from './fixtures/keyboard'
 
 /**
  * Backlinks E2E Tests
  *
  * Tests backlink panel display, creation, removal, and navigation.
  */
-
-// Helper to login before each test
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.locator('#email').fill('dev@ship.local')
-  await page.locator('#password').fill('admin123')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 })
-}
 
 // Helper to create a new document and get to the editor
 async function createNewDocument(page: Page) {
@@ -136,7 +129,7 @@ test.describe('Backlinks', () => {
 
     // Focus the editor and select all content
     await editor.click()
-    await page.keyboard.press('Meta+a') // Select all (Cmd+A on Mac)
+    await page.keyboard.press(platformShortcut('a'))
     await page.keyboard.press('Backspace') // Delete selected content
 
     // Wait for editor update to propagate (debounce is 500ms)
@@ -291,25 +284,32 @@ test.describe('Backlinks', () => {
     expect(title).toBe('Source Doc')
   })
 
-  test('backlinks update in real-time', async ({ page, browser }) => {
+  test('backlinks update in real-time', async ({ page, browser, webServer }, testInfo) => {
+    // This test spins up two browser pages and waits for real-time WebSocket propagation —
+    // give it enough room on slow Windows machines.
+    testInfo.setTimeout(300000)
+
     // Create Document P (will be mentioned)
     const docPUrl = await createNewDocument(page)
     await setDocumentTitle(page, 'Real-time Doc')
 
-    // Open second browser context for Document Q
+    // Open second browser context for Document Q.
+    // browser.newPage() has no baseURL, so use absolute URLs from webServer.url.
     const page2 = await browser.newPage()
-    await page2.goto('/login')
+    await page2.goto(`${webServer.url}/login`, { waitUntil: 'domcontentloaded', timeout: 60000 })
     await page2.locator('#email').fill('dev@ship.local')
     await page2.locator('#password').fill('admin123')
     await page2.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await expect(page2).not.toHaveURL('/login', { timeout: 5000 })
+    await expect(page2).not.toHaveURL(`${webServer.url}/login`, { timeout: 30000 })
 
     // Create Document Q in second tab
-    await page2.goto('/docs')
+    await page2.goto(`${webServer.url}/docs`, { waitUntil: 'load', timeout: 30000 })
     // Wait for page to stabilize and dismiss any modal that might be open
     await page2.waitForTimeout(500)
     await page2.keyboard.press('Escape')
     await page2.waitForTimeout(300)
+    // Wait explicitly for the button to be ready before clicking
+    await expect(page2.getByRole('button', { name: 'New Document', exact: true })).toBeVisible({ timeout: 30000 })
     await page2.getByRole('button', { name: 'New Document', exact: true }).click()
     await expect(page2).toHaveURL(/\/documents\/[a-f0-9-]+/, { timeout: 10000 })
     await expect(page2.locator('.ProseMirror')).toBeVisible({ timeout: 5000 })

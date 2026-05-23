@@ -1,4 +1,5 @@
 import { test, expect, Page } from './fixtures/isolated-env'
+import { login } from './fixtures/auth'
 
 /**
  * Drag Handle E2E Tests
@@ -8,14 +9,6 @@ import { test, expect, Page } from './fixtures/isolated-env'
  */
 
 test.describe('Drag Handle - Block Reordering', () => {
-  // Helper to login before each test
-  async function login(page: Page) {
-    await page.goto('/login')
-    await page.getByRole('textbox', { name: /email/i }).fill('dev@ship.local')
-    await page.getByRole('textbox', { name: /password/i }).fill('admin123')
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await expect(page).not.toHaveURL('/login', { timeout: 5000 })
-  }
 
   // Helper to create a new document and get to the editor
   async function createNewDocument(page: Page) {
@@ -32,6 +25,8 @@ test.describe('Drag Handle - Block Reordering', () => {
 
     for (let i = 0; i < texts.length; i++) {
       await page.keyboard.type(texts[i])
+      // Dismiss any popup triggered by special chars (@ triggers mention, / triggers slash menu)
+      await page.keyboard.press('Escape')
       if (i < texts.length - 1) {
         await page.keyboard.press('Enter')
       }
@@ -75,14 +70,10 @@ test.describe('Drag Handle - Block Reordering', () => {
     const dragHandleLocator = page.locator('.editor-drag-handle')
     await expect(dragHandleLocator).toBeVisible({ timeout: 2000 })
 
-    // Use $ to get element handles for dispatchEvent
-    const dragHandle = await page.$('.editor-drag-handle')
-    const targetPara = await page.$(`.ProseMirror p:nth-child(${targetIndex + 1})`)
-    const editor = await page.$('.ProseMirror')
-
-    if (!dragHandle || !targetPara || !editor) {
-      throw new Error('Required elements not found')
-    }
+    // Use locators for dispatchEvent (auto-retries; no null-check needed)
+    const dragHandle = page.locator('.editor-drag-handle')
+    const targetPara = page.locator(`.ProseMirror p:nth-child(${targetIndex + 1})`)
+    const editor = page.locator('.ProseMirror')
 
     const targetBox = await targetPara.boundingBox()
     if (!targetBox) throw new Error('Target paragraph bounding box not found')
@@ -333,13 +324,9 @@ test.describe('Drag Handle - Block Reordering', () => {
       const dragHandle = page.locator('.editor-drag-handle')
       await expect(dragHandle).toBeVisible({ timeout: 2000 })
 
-      const handle = await page.$('.editor-drag-handle')
-      const targetPara = await page.$('.ProseMirror p')
-      const editorEl = await page.$('.ProseMirror')
-
-      if (!handle || !targetPara || !editorEl) {
-        throw new Error('Required elements not found')
-      }
+      const handle = page.locator('.editor-drag-handle')
+      const targetPara = page.locator('.ProseMirror p').first()
+      const editorEl = page.locator('.ProseMirror')
 
       const targetBox = await targetPara.boundingBox()
       if (!targetBox) throw new Error('Target bounding box not found')
@@ -396,13 +383,9 @@ test.describe('Drag Handle - Block Reordering', () => {
       const dragHandleLocator = page.locator('.editor-drag-handle')
       await expect(dragHandleLocator).toBeVisible({ timeout: 2000 })
 
-      const dragHandle = await page.$('.editor-drag-handle')
-      const lastParagraph = await page.$('.ProseMirror p:last-child')
-      const editorEl = await page.$('.ProseMirror')
-
-      if (!dragHandle || !lastParagraph || !editorEl) {
-        throw new Error('Required elements not found')
-      }
+      const dragHandle = page.locator('.editor-drag-handle')
+      const lastParagraph = page.locator('.ProseMirror p').last()
+      const editorEl = page.locator('.ProseMirror')
 
       const lastBox = await lastParagraph.boundingBox()
       if (!lastBox) throw new Error('Last paragraph bounding box not found')
@@ -561,13 +544,9 @@ test.describe('Drag Handle - Block Reordering', () => {
       await expect(dragHandleLocator).toBeVisible({ timeout: 2000 })
 
       // Use dispatchEvent approach for drag
-      const dragHandle = await page.$('.editor-drag-handle')
-      const lastParagraph = await page.$('.ProseMirror p:last-child')
-      const editorEl = await page.$('.ProseMirror')
-
-      if (!dragHandle || !lastParagraph || !editorEl) {
-        throw new Error('Required elements not found')
-      }
+      const dragHandle = page.locator('.editor-drag-handle')
+      const lastParagraph = page.locator('.ProseMirror p').last()
+      const editorEl = page.locator('.ProseMirror')
 
       const lastBox = await lastParagraph.boundingBox()
       if (!lastBox) throw new Error('Last paragraph bounding box not found')
@@ -674,13 +653,9 @@ test.describe('Drag Handle - Block Reordering', () => {
       const dragHandleLocator = page.locator('.editor-drag-handle')
       await expect(dragHandleLocator).toBeVisible({ timeout: 2000 })
 
-      const dragHandle = await page.$('.editor-drag-handle')
-      const firstParagraph = await page.$('.ProseMirror p:first-child')
-      const editorEl = await page.$('.ProseMirror')
-
-      if (!dragHandle || !firstParagraph || !editorEl) {
-        throw new Error('Required elements not found')
-      }
+      const dragHandle = page.locator('.editor-drag-handle')
+      const firstParagraph = page.locator('.ProseMirror p').first()
+      const editorEl = page.locator('.ProseMirror')
 
       const firstBox = await firstParagraph.boundingBox()
       if (!firstBox) throw new Error('First paragraph bounding box not found')

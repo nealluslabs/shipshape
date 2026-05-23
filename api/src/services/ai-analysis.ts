@@ -21,6 +21,8 @@ let bedrockClient: BedrockRuntimeClient | null = null;
 let clientInitFailed = false;
 
 function getClient(): BedrockRuntimeClient | null {
+  // E2E and unit tests should not depend on external Bedrock credentials.
+  if (process.env.NODE_ENV === 'test') return null;
   if (clientInitFailed) return null;
   if (bedrockClient) return bedrockClient;
 

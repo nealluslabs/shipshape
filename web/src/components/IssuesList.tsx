@@ -354,7 +354,7 @@ export function IssuesList({
   const [programFilter, setProgramFilter] = useState<string | null>(null);
   const [projectFilter, setProjectFilter] = useState<string | null>(null);
   const [sprintFilter, setSprintFilter] = useState<string | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selection: UseSelectionReturn } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selection: UseSelectionReturn; itemId?: string } | null>(null);
 
   // Conversion state
   const [convertingIssue, setConvertingIssue] = useState<Issue | null>(null);
@@ -705,6 +705,37 @@ export function IssuesList({
     clearSelection();
   }, [selectedIds, bulkUpdate, showToast, clearSelection, onRefreshIssues]);
 
+  // Archive from context menu: uses right-clicked item when nothing is selected
+  const handleContextMenuArchive = useCallback(() => {
+    const ids = selectedIds.size > 0
+      ? Array.from(selectedIds)
+      : contextMenu?.itemId ? [contextMenu.itemId] : [];
+    if (ids.length === 0) return;
+    const count = ids.length;
+    bulkUpdate.mutate({ ids, action: 'archive' }, {
+      onSuccess: () => {
+        showToast(
+          `${count} issue${count === 1 ? '' : 's'} archived`,
+          'success',
+          5000,
+          {
+            label: 'Undo',
+            onClick: () => {
+              bulkUpdate.mutate({ ids, action: 'restore' }, {
+                onSuccess: () => {
+                  showToast('Archive undone', 'info');
+                  onRefreshIssues?.();
+                },
+              });
+            },
+          }
+        );
+      },
+      onError: () => showToast('Failed to archive issues', 'error'),
+    });
+    clearSelection();
+  }, [contextMenu, selectedIds, bulkUpdate, showToast, clearSelection, onRefreshIssues]);
+
   const handleBulkDelete = useCallback(() => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
@@ -983,9 +1014,9 @@ export function IssuesList({
   }, [selectedIds]);
 
   // Context menu handler for SelectableList
-  const handleContextMenu = useCallback((e: React.MouseEvent, _item: Issue, selection: UseSelectionReturn) => {
+  const handleContextMenu = useCallback((e: React.MouseEvent, item: Issue, selection: UseSelectionReturn) => {
     selectionRef.current = selection;
-    setContextMenu({ x: e.clientX, y: e.clientY, selection });
+    setContextMenu({ x: e.clientX, y: e.clientY, selection, itemId: item.id });
   }, []);
 
   // Determine if create functionality should be enabled
@@ -1260,7 +1291,7 @@ export function IssuesList({
           <div className="px-3 py-1.5 text-xs text-muted border-b border-border mb-1">
             {Math.max(1, contextMenu.selection.selectedCount)} selected
           </div>
-          <ContextMenuItem onClick={handleBulkArchive}>
+          <ContextMenuItem onClick={handleContextMenuArchive}>
             <ArchiveIcon className="h-4 w-4" />
             Archive
           </ContextMenuItem>

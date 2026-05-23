@@ -16,7 +16,7 @@
 
 import { test as base } from '@playwright/test';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { spawn, ChildProcess } from 'child_process';
+import { spawn, spawnSync, ChildProcess } from 'child_process';
 import { Pool } from 'pg';
 import { readdirSync, readFileSync, existsSync } from 'fs';
 import path from 'path';
@@ -51,6 +51,14 @@ async function getWorkerPort(workerIndex: number): Promise<number> {
 
 // Get project root (fixtures is at e2e/fixtures/, so go up 2 levels)
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
+
+function ensureDockerAvailable() {
+  const command = process.platform === 'win32' ? 'docker.exe' : 'docker';
+  const result = spawnSync(command, ['info'], { stdio: 'ignore' });
+  if (result.status !== 0) {
+    throw new Error('Docker is not running. Start Docker Desktop before running E2E tests.');
+  }
+}
 
 /**
  * Get available system memory in GB.
@@ -110,6 +118,7 @@ export const test = base.extend<
       const workerTag = `[Worker ${workerInfo.workerIndex}]`;
       const debug = process.env.DEBUG === '1';
       if (debug) console.log(`${workerTag} Starting PostgreSQL container...`);
+      ensureDockerAvailable();
 
       // Retry container startup to handle intermittent Docker port binding failures
       // Under parallel load, Docker's port allocation can get congested
@@ -188,7 +197,7 @@ export const test = base.extend<
 
         // Wait for server to be ready
         const apiUrl = `http://localhost:${port}`;
-        await waitForServer(`${apiUrl}/health`, 30000);
+        await waitForServer(`${apiUrl}/health`, 45000);
         if (debug) console.log(`${workerTag} API server ready at ${apiUrl}`);
 
         await use({ url: apiUrl, process: proc });
@@ -255,7 +264,7 @@ export const test = base.extend<
         });
 
         const webUrl = `http://localhost:${port}`;
-        await waitForServer(webUrl, 30000); // Preview starts much faster than dev
+        await waitForServer(webUrl, 45000); // Preview starts much faster than dev, but Windows startup can still lag
         if (debug) console.log(`${workerTag} Vite preview server ready at ${webUrl}`);
 
         await use({ url: webUrl, process: proc });

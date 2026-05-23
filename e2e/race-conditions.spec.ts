@@ -78,8 +78,8 @@ test.describe('Race Conditions - Rapid Operations', () => {
     const rapidText = 'a'.repeat(100)
     await page.keyboard.type(rapidText, { delay: 10 })
 
-    // Wait for all saves to complete
-    await page.waitForTimeout(3000)
+    // Wait for Yjs flush to DB before reload
+    await expect(page.getByText('Saved')).toBeVisible({ timeout: 15000 })
 
     // Reload page
     await page.reload()
@@ -103,8 +103,9 @@ test.describe('Race Conditions - Rapid Operations', () => {
       await page.waitForTimeout(200) // Brief delay between changes
     }
 
-    // Wait for final save
-    await page.waitForTimeout(2000)
+    // Wait for final title to be reflected before reload (title saves via REST)
+    await expect(titleInput).toHaveValue('Final Title', { timeout: 5000 })
+    await page.waitForTimeout(1000)
 
     // Reload and verify final title is saved
     await page.reload()

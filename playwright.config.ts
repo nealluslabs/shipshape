@@ -71,8 +71,8 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
-  // Longer timeout for container startup
-  timeout: 60000,
+  // Longer timeout for container startup (Windows cold-start needs ~90s)
+  timeout: 120000,
   // Global setup builds API and Web once before all workers
   globalSetup: './e2e/global-setup.ts',
   projects: [

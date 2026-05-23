@@ -2,15 +2,8 @@ import { test, expect, Page } from './fixtures/isolated-env'
 import * as fs from 'fs'
 import * as path from 'path'
 import * as os from 'os'
-
-// Helper to login
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.locator('#email').fill('dev@ship.local')
-  await page.locator('#password').fill('admin123')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 })
-}
+import { platformShortcut } from './fixtures/keyboard'
+import { login } from './fixtures/auth'
 
 // Helper to create a new document
 async function createNewDocument(page: Page) {
@@ -165,7 +158,7 @@ test.describe('Edge Cases', () => {
     await page.waitForTimeout(500)
 
     // Undo - should remove "Added later" (Yjs batches by transaction boundaries)
-    await page.keyboard.press('Meta+z')
+    await page.keyboard.press(platformShortcut('z'))
     await page.waitForTimeout(300)
 
     // After undo, "Added later" should be gone
@@ -173,7 +166,7 @@ test.describe('Edge Cases', () => {
     const contentAfterUndo = await editor.textContent() || ''
 
     // Redo
-    await page.keyboard.press('Meta+Shift+z')
+    await page.keyboard.press(platformShortcut('Shift+z'))
     await page.waitForTimeout(300)
 
     // After redo, content should be restored
@@ -353,13 +346,13 @@ test.describe('Edge Cases', () => {
     await page.keyboard.type('Bold and italic text')
 
     // Select all
-    await page.keyboard.press('Meta+a')
+    await page.keyboard.press(platformShortcut('a'))
 
     // Apply bold
-    await page.keyboard.press('Meta+b')
+    await page.keyboard.press(platformShortcut('b'))
 
     // Apply italic
-    await page.keyboard.press('Meta+i')
+    await page.keyboard.press(platformShortcut('i'))
 
     // Wait for formatting to apply
     await page.waitForTimeout(500)

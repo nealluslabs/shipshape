@@ -1,23 +1,5 @@
 import { test, expect } from './fixtures/isolated-env';
-
-async function login(page: import('@playwright/test').Page) {
-  await page.goto('/login')
-  const setupButton = page.getByRole('button', { name: /create admin account/i })
-  const signInButton = page.getByRole('button', { name: 'Sign in', exact: true })
-  await expect(setupButton.or(signInButton)).toBeVisible({ timeout: 10000 })
-  
-  if (await setupButton.isVisible()) {
-    await page.locator('#name').fill('Dev User')
-    await page.locator('#email').fill('dev@ship.local')
-    await page.locator('#password').fill('admin123')
-    await setupButton.click()
-  } else {
-    await page.locator('#email').fill('dev@ship.local')
-    await page.locator('#password').fill('admin123')
-    await signInButton.click()
-  }
-  await page.waitForLoadState('networkidle')
-}
+import { login } from './fixtures/auth';
 
 test('check aria-expanded elements', async ({ page }) => {
   await login(page);

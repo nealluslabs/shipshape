@@ -1,4 +1,5 @@
 import { test, expect, Page } from './fixtures/isolated-env';
+import { platformShortcut } from './fixtures/keyboard';
 
 // Helper to create a new document using the available buttons
 async function createNewDocument(page: Page) {
@@ -352,7 +353,7 @@ test.describe('Tables', () => {
 
     // Click on table cell and select all in document
     await firstCell.click();
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press(platformShortcut('a'));
     await page.waitForTimeout(200);
 
     // Verify table has cells with selectedCell class OR table wrapper has selection
@@ -406,7 +407,7 @@ test.describe('Tables', () => {
       await expect(table).toBeHidden({ timeout: 3000 });
     } else {
       // Alternative: Select table and press Delete/Backspace
-      await page.keyboard.press('Meta+a'); // Select all in table
+      await page.keyboard.press(platformShortcut('a'));
       await page.keyboard.press('Backspace');
       await page.waitForTimeout(300);
 
@@ -436,8 +437,8 @@ test.describe('Tables', () => {
     await firstCell.click();
     await page.keyboard.type('Persistent data');
 
-    // Wait for Yjs sync
-    await page.waitForTimeout(2000);
+    // Wait for Yjs flush to DB before reload
+    await expect(page.getByText('Saved')).toBeVisible({ timeout: 15000 });
 
     // Hard refresh
     await page.reload();

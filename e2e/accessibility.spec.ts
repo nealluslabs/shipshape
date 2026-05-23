@@ -1,14 +1,7 @@
 import { test, expect } from './fixtures/isolated-env'
 import AxeBuilder from '@axe-core/playwright'
-
-// Helper to log in before tests that need auth
-async function login(page: import('@playwright/test').Page) {
-  await page.goto('/login')
-  await page.locator('#email').fill('dev@ship.local')
-  await page.locator('#password').fill('admin123')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 })
-}
+import { platformShortcut } from './fixtures/keyboard'
+import { login } from './fixtures/auth'
 
 test.describe('Accessibility - axe-core audit', () => {
   test('login page has no critical accessibility violations', async ({ page }) => {
@@ -121,7 +114,7 @@ test.describe('Accessibility - Keyboard Navigation', () => {
     await expect(emailField).toBeFocused({ timeout: 2000 })
 
     // In dev mode, fields are pre-filled, so clear and type fresh values
-    await page.keyboard.press('Meta+a')
+    await page.keyboard.press(platformShortcut('a'))
     await page.keyboard.type('dev@ship.local')
 
     // Tab to password field
@@ -130,7 +123,7 @@ test.describe('Accessibility - Keyboard Navigation', () => {
     await expect(passwordField).toBeFocused()
 
     // Clear and type password
-    await page.keyboard.press('Meta+a')
+    await page.keyboard.press(platformShortcut('a'))
     await page.keyboard.type('admin123')
 
     // Tab to submit button

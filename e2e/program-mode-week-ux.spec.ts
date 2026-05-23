@@ -12,6 +12,7 @@
  */
 
 import { test, expect, Page } from './fixtures/isolated-env'
+import { login } from './fixtures/auth'
 
 // Make tests run serially to prevent race conditions with sprint creation
 test.describe.configure({ mode: 'serial' })
@@ -63,14 +64,6 @@ test.beforeEach(async ({ request }) => {
 // =============================================================================
 // HELPERS
 // =============================================================================
-
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.locator('#email').fill('dev@ship.local')
-  await page.locator('#password').fill('admin123')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 })
-}
 
 async function navigateToProgram(page: Page, programName: string = 'Ship Core') {
   await page.goto('/programs')
@@ -369,19 +362,21 @@ test.describe('Phase 2: Weeks Tab UI', () => {
   test('clicking sprint card selects it in the chart', async ({ page }) => {
     await clickSprintsTab(page)
 
-    // Sprint cards are buttons with data-active - only exist if sprint documents exist
-    const sprintCard = page.locator('button[data-active]').first()
+    // Wait for timeline to fully render sprint cards
+    await page.waitForTimeout(2000)
+
+    // Use data-active="true" to specifically target the active sprint card
+    // (data-active="false" cards are completed/upcoming and may include empty windows)
+    const sprintCard = page.locator('button[data-active="true"]').first()
     const cardCount = await sprintCard.count()
 
     if (cardCount > 0) {
       await sprintCard.click()
-      // Clicking a sprint card navigates to /documents/{id}/sprints/{sprintId}
-      // Wait for URL to update which indicates selection worked
-      await expect(page).toHaveURL(/\/documents\/[a-f0-9-]+\/sprints\/[a-f0-9-]+/, { timeout: 5000 })
-      // After navigation, verify a card shows as selected
+      // Single click selects the sprint in the chart (data-selected="true") without navigating.
+      // Double-click is what navigates to the sprint URL.
       await expect(page.locator('button[data-selected="true"]')).toBeVisible({ timeout: 5000 })
     } else {
-      // No sprint documents - timeline shows empty week windows (divs, not clickable)
+      // No active sprint card visible - verify timeline is still rendered
       await expect(page.getByText(/Week of/).first()).toBeVisible()
     }
   })

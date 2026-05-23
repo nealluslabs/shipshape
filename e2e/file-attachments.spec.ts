@@ -1,4 +1,5 @@
 import { test, expect, Page } from './fixtures/isolated-env';
+import { login } from './fixtures/auth';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -47,14 +48,7 @@ function createTestFile(filename: string, content: string): string {
 
 test.describe('File Attachments', () => {
   test.beforeEach(async ({ page }) => {
-    // Login before each test
-    await page.goto('/login');
-    await page.locator('#email').fill('dev@ship.local');
-    await page.locator('#password').fill('admin123');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-
-    // Wait for app to load
-    await expect(page).not.toHaveURL('/login', { timeout: 5000 });
+    await login(page);
 
     // Log console errors for debugging
     page.on('console', (msg) => {

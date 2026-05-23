@@ -1,15 +1,9 @@
 import { test, expect } from './fixtures/isolated-env'
+import { login } from './fixtures/auth'
 
 test.describe('Issues - Bulk Operations', () => {
   test.beforeEach(async ({ page }) => {
-    // Login before each test
-    await page.goto('/login')
-    await page.locator('#email').fill('dev@ship.local')
-    await page.locator('#password').fill('admin123')
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-
-    // Wait for app to load
-    await expect(page).not.toHaveURL('/login', { timeout: 5000 })
+    await login(page)
 
     // Navigate to issues
     await page.goto('/issues')

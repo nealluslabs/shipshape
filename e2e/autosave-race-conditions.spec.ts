@@ -1,4 +1,5 @@
 import { test, expect, Page } from './fixtures/isolated-env';
+import { login } from './fixtures/auth';
 
 /**
  * Auto-Save Race Condition Tests
@@ -9,16 +10,6 @@ import { test, expect, Page } from './fixtures/isolated-env';
  * Key scenario: User types "Hello", pauses, server saves "Hello", user continues
  * typing "Hello World", stale server response should NOT overwrite to "Hello".
  */
-
-// Helper to login
-async function login(page: Page, email: string = 'dev@ship.local', password: string = 'admin123') {
-  await page.context().clearCookies();
-  await page.goto('/login');
-  await page.locator('#email').fill(email);
-  await page.locator('#password').fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 });
-}
 
 // Helper to create a new document and wait for editor
 async function createNewDocument(page: Page) {
@@ -77,8 +68,8 @@ test.describe('Auto-Save Race Conditions - Title Field', () => {
     // Continue typing while server response may be in-flight
     await titleInput.fill('Hello World');
 
-    // Wait for any stale responses to arrive
-    await page.waitForTimeout(1500);
+    // Wait for stale responses and for Hello World PATCH to complete
+    await page.waitForTimeout(3000);
 
     // Title should be "Hello World", NOT reverted to "Hello"
     await expect(titleInput).toHaveValue('Hello World');
@@ -105,7 +96,7 @@ test.describe('Auto-Save Race Conditions - Title Field', () => {
     }
 
     // Wait for final save to complete
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
 
     // Title should be the full string, not truncated by intermediate saves
     await expect(titleInput).toHaveValue(fullTitle);
@@ -132,7 +123,7 @@ test.describe('Auto-Save Race Conditions - Title Field', () => {
 
     // Third segment
     await titleInput.fill('Part 1 and Part 2 and Part 3');
-    await page.waitForTimeout(1500); // Wait for all saves
+    await page.waitForTimeout(3000); // Wait for all saves
 
     // Should have complete title
     await expect(titleInput).toHaveValue('Part 1 and Part 2 and Part 3');
@@ -159,7 +150,7 @@ test.describe('Auto-Save Race Conditions - Title Field', () => {
     await titleInput.fill('Bug: login fails');
 
     // Wait for responses
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
 
     // Should have full title
     await expect(titleInput).toHaveValue('Bug: login fails');
@@ -207,14 +198,15 @@ test.describe('Auto-Save Race Conditions - Throttle Behavior', () => {
     }
 
     // Wait for final save
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(2000);
 
     // With throttle (500ms), we should have multiple saves during 3s of typing
     // Expect at least 3-4 intermediate saves (not just one at the end like debounce)
     expect(apiCalls.length).toBeGreaterThanOrEqual(3);
 
-    // Verify final title was saved correctly
+    // Verify final title was saved correctly (small buffer for PATCH to complete)
     const currentValue = await titleInput.inputValue();
+    await page.waitForTimeout(1000);
     await page.reload();
     await expect(page.locator('.ProseMirror')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('textarea[placeholder="Untitled"]')).toHaveValue(currentValue);
@@ -257,8 +249,8 @@ test.describe('Auto-Save Race Conditions - Error Recovery', () => {
     // Remove route interception
     await context.unrouteAll();
 
-    // Wait a bit more and reload
-    await page.waitForTimeout(1000);
+    // Wait for retry save to complete
+    await page.waitForTimeout(2000);
 
     // Verify it was eventually saved (via retry)
     await page.reload();

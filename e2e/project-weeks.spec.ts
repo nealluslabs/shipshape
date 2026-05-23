@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/isolated-env';
+import { getPersonIdForUser, loginAndGetContext } from './fixtures/auth';
 
 /**
  * E2E tests for Project Weeks tab feature.
@@ -10,48 +11,6 @@ import { test, expect } from './fixtures/isolated-env';
  * 4. Verify Properties sidebar shows correct context (project and person names)
  * 5. Verify navigation back to project works
  */
-
-// Helper to get CSRF token for API requests
-async function getCsrfToken(page: import('@playwright/test').Page, apiUrl: string): Promise<string> {
-  const response = await page.request.get(`${apiUrl}/api/csrf-token`);
-  expect(response.ok()).toBe(true);
-  const { token } = await response.json();
-  return token;
-}
-
-// Helper to login and get user context
-async function loginAndGetContext(page: import('@playwright/test').Page, apiUrl: string) {
-  await page.goto('/login');
-  await page.locator('#email').fill('dev@ship.local');
-  await page.locator('#password').fill('admin123');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 });
-
-  const csrfToken = await getCsrfToken(page, apiUrl);
-
-  const meResponse = await page.request.get(`${apiUrl}/api/auth/me`);
-  expect(meResponse.ok()).toBe(true);
-  const meData = await meResponse.json();
-  const userId = meData.data.user.id;
-
-  return { csrfToken, userId };
-}
-
-// Helper to get person document ID for the current user
-async function getPersonIdForUser(
-  page: import('@playwright/test').Page,
-  apiUrl: string,
-  userId: string
-): Promise<string> {
-  const response = await page.request.get(`${apiUrl}/api/documents?document_type=person`);
-  expect(response.ok()).toBe(true);
-  const docs = await response.json();
-  const person = docs.find(
-    (d: { properties?: { user_id?: string } }) => d.properties?.user_id === userId
-  );
-  expect(person, 'User should have an associated person document').toBeTruthy();
-  return person.id;
-}
 
 // Helper to create a project for testing
 async function createTestProject(
@@ -202,7 +161,7 @@ test.describe('Project Weeks Tab', () => {
 
     // Click the project link to navigate back
     const projectLink = page.locator('a:has-text("Navigation Test Project")');
-    await expect(projectLink).toBeVisible();
+    await expect(projectLink).toBeVisible({ timeout: 10000 });
     await projectLink.click();
 
     // Verify we're back at the project's Weeks tab

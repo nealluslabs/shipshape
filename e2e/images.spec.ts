@@ -1,4 +1,5 @@
 import { test, expect, Page } from './fixtures/isolated-env';
+import { login } from './fixtures/auth';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -65,16 +66,25 @@ async function insertImageViaSlashCommand(page: Page): Promise<void> {
 
   // Type /image to trigger slash command
   await page.keyboard.type('/image');
+  await page.waitForTimeout(1000);
 
-  // Wait for slash command menu
-  await page.waitForTimeout(500);
+  // Retry if dropdown didn't appear
+  const optionLocator = page.getByRole('button', { name: /Image.*Upload/i });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (await optionLocator.isVisible()) break;
+    for (let b = 0; b < 6; b++) await page.keyboard.press('Backspace');
+    await page.keyboard.type('/image');
+    await page.waitForTimeout(1000);
+  }
 
   // Create test image file
   const tmpPath = createTestImageFile();
 
-  // Press Enter to select the Image option and wait for file chooser
-  const fileChooserPromise = page.waitForEvent('filechooser');
-  await page.keyboard.press('Enter');
+  await expect(optionLocator).toBeVisible({ timeout: 10000 });
+
+  // Click the explicit upload action instead of relying on Enter/key focus state
+  const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 30000 });
+  await optionLocator.click();
 
   // Handle file chooser
   const fileChooser = await fileChooserPromise;
@@ -89,14 +99,7 @@ async function insertImageViaSlashCommand(page: Page): Promise<void> {
 // FIXME: Filechooser event not firing - slash command image upload interaction broken
 test.describe('Images', () => {
   test.beforeEach(async ({ page }) => {
-    // Login before each test
-    await page.goto('/login');
-    await page.locator('#email').fill('dev@ship.local');
-    await page.locator('#password').fill('admin123');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-
-    // Wait for app to load
-    await expect(page).not.toHaveURL('/login', { timeout: 5000 });
+    await login(page);
 
     // Log console errors for debugging
     page.on('console', (msg) => {
@@ -225,8 +228,10 @@ test.describe('Images', () => {
     const tmpPath = createTestImageFile();
 
     // Press Enter to select the Image option and wait for file chooser
-    const fileChooserPromise = page.waitForEvent('filechooser');
-    await page.keyboard.press('Enter');
+    const imageOption = page.getByRole('button', { name: /Image.*Upload/i });
+    await expect(imageOption).toBeVisible({ timeout: 10000 });
+    const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 30000 });
+    await imageOption.click();
 
     // Handle file chooser
     const fileChooser = await fileChooserPromise;

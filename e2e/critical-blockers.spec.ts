@@ -1,14 +1,5 @@
-import { test, expect } from './fixtures/isolated-env';
-import type { Page } from '@playwright/test';
-
-// Helper functions
-async function login(page: Page) {
-  await page.goto('/login');
-  await page.fill('input[type="email"]', 'dev@ship.local');
-  await page.fill('input[type="password"]', 'admin123');
-  await page.click('button[type="submit"]');
-  await page.waitForURL(/\/docs/);
-}
+import { test, expect, Page } from './fixtures/isolated-env';
+import { login } from './fixtures/auth';
 
 async function createNewDocument(page: Page) {
   await page.goto('/docs');
@@ -29,34 +20,17 @@ async function createNewDocument(page: Page) {
 
 test.describe('Critical Blocker: Ticket Number Uniqueness', () => {
   test('concurrent issue creation produces unique ticket numbers', async ({ page, apiServer }) => {
-    // First, log in to get a valid session
-    await page.goto('/login');
-    await page.fill('input[type="email"]', 'dev@ship.local');
-    await page.fill('input[type="password"]', 'admin123');
-    await page.click('button[type="submit"]');
-    // App redirects to /docs after login
-    await page.waitForURL(/\/docs/);
+    await login(page);
 
-    // Get all cookies (session_id + connect.sid for CSRF)
-    const cookies = await page.context().cookies();
-    const cookieHeader = cookies.map(c => `${c.name}=${c.value}`).join('; ');
-
-    // Get CSRF token for POST requests
-    const csrfResponse = await fetch(`${apiServer.url}/api/csrf-token`, {
-      headers: { Cookie: cookieHeader },
-    });
+    // Get CSRF token via Playwright request (handles cookies automatically, avoids native fetch IPv6 issues on Windows)
+    const csrfResponse = await page.request.get(`${apiServer.url}/api/csrf-token`);
     const { token: csrfToken } = await csrfResponse.json();
 
     // Create 10 issues concurrently and verify all have unique ticket numbers
     const promises = Array.from({ length: 10 }, (_, i) =>
-      fetch(`${apiServer.url}/api/issues`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Cookie: cookieHeader,
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify({ title: `Concurrent Issue ${i}` }),
+      page.request.post(`${apiServer.url}/api/issues`, {
+        headers: { 'X-CSRF-Token': csrfToken },
+        data: { title: `Concurrent Issue ${i}` },
       })
     );
 
@@ -64,7 +38,7 @@ test.describe('Critical Blocker: Ticket Number Uniqueness', () => {
     const ticketNumbers = new Set<number>();
 
     for (const response of responses) {
-      expect(response.ok).toBeTruthy();
+      expect(response.ok()).toBeTruthy();
       const data = await response.json();
       expect(data.ticket_number).toBeDefined();
       expect(ticketNumbers.has(data.ticket_number)).toBeFalsy();
@@ -75,35 +49,18 @@ test.describe('Critical Blocker: Ticket Number Uniqueness', () => {
   });
 
   test('sequential issue creation increments ticket numbers correctly', async ({ page, apiServer }) => {
-    // Log in to get a valid session
-    await page.goto('/login');
-    await page.fill('input[type="email"]', 'dev@ship.local');
-    await page.fill('input[type="password"]', 'admin123');
-    await page.click('button[type="submit"]');
-    await page.waitForURL(/\/docs/);
+    await login(page);
 
-    // Get all cookies (session_id + connect.sid for CSRF)
-    const cookies = await page.context().cookies();
-    const cookieHeader = cookies.map(c => `${c.name}=${c.value}`).join('; ');
-
-    // Get CSRF token for POST requests
-    const csrfResponse = await fetch(`${apiServer.url}/api/csrf-token`, {
-      headers: { Cookie: cookieHeader },
-    });
+    const csrfResponse = await page.request.get(`${apiServer.url}/api/csrf-token`);
     const { token: csrfToken } = await csrfResponse.json();
 
     const issues = [];
     for (let i = 0; i < 5; i++) {
-      const response = await fetch(`${apiServer.url}/api/issues`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Cookie: cookieHeader,
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify({ title: `Sequential Issue ${i}` }),
+      const response = await page.request.post(`${apiServer.url}/api/issues`, {
+        headers: { 'X-CSRF-Token': csrfToken },
+        data: { title: `Sequential Issue ${i}` },
       });
-      expect(response.ok).toBeTruthy();
+      expect(response.ok()).toBeTruthy();
       issues.push(await response.json());
     }
 
@@ -123,9 +80,10 @@ test.describe('Critical Blocker: Session Timeout Enforcement', () => {
     expect(response.status).toBe(401);
   });
 
-  test('API returns 401 when no session cookie provided', async ({ apiServer }) => {
-    const response = await fetch(`${apiServer.url}/api/documents`);
-    expect(response.status).toBe(401);
+  test('API returns 401 when no session cookie provided', async ({ page, apiServer }) => {
+    // page has no session cookie (login not called) — request goes unauthenticated
+    const response = await page.request.get(`${apiServer.url}/api/documents`);
+    expect(response.status()).toBe(401);
   });
 });
 

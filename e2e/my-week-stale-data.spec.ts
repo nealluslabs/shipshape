@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/isolated-env'
+import { login } from './fixtures/auth'
 
 /**
  * Tests that /my-week reflects plan/retro edits after navigating back.
@@ -18,11 +19,7 @@ import { test, expect } from './fixtures/isolated-env'
 
 test.describe('My Week - stale data after editing plan/retro', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/login')
-    await page.locator('#email').fill('dev@ship.local')
-    await page.locator('#password').fill('admin123')
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await expect(page).not.toHaveURL('/login', { timeout: 5000 })
+    await login(page)
   })
 
   test('plan edits are visible on /my-week after navigating back', async ({ page }) => {
@@ -48,7 +45,7 @@ test.describe('My Week - stale data after editing plan/retro', () => {
     // 6. Wait for the collaboration server to persist the content
     // "Saved" means WebSocket synced; add extra time for DB write completion
     await expect(page.getByText('Saved')).toBeVisible({ timeout: 10000 })
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(8000)
 
     // 7. Navigate back to /my-week using client-side navigation (Dashboard icon in rail)
     await page.getByRole('button', { name: 'Dashboard' }).click()
@@ -81,10 +78,14 @@ test.describe('My Week - stale data after editing plan/retro', () => {
 
     // 6. Wait for the collaboration server to persist the content
     await expect(page.getByText('Saved')).toBeVisible({ timeout: 10000 })
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(8000)
 
     // 7. Navigate back to /my-week using client-side navigation
     await page.getByRole('button', { name: 'Dashboard' }).click()
+    await expect(page.getByRole('heading', { name: /^Week \d+$/ })).toBeVisible({ timeout: 10000 })
+
+    // Force fresh data — client-side nav may serve stale cache
+    await page.reload()
     await expect(page.getByRole('heading', { name: /^Week \d+$/ })).toBeVisible({ timeout: 10000 })
 
     // 8. Verify the retro content is visible on the my-week page

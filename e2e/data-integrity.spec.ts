@@ -2,6 +2,8 @@ import { test, expect, Page } from './fixtures/isolated-env'
 import * as fs from 'fs'
 import * as path from 'path'
 import * as os from 'os'
+import { login } from './fixtures/auth'
+import { platformShortcut } from './fixtures/keyboard'
 
 /**
  * Data Integrity Tests
@@ -34,16 +36,6 @@ async function createNewDocument(page: Page) {
 
   await expect(page.locator('.ProseMirror')).toBeVisible({ timeout: 5000 })
   await expect(page.locator('textarea[placeholder="Untitled"]')).toBeVisible({ timeout: 3000 })
-}
-
-// Helper to login
-async function login(page: Page, email: string = 'dev@ship.local', password: string = 'admin123') {
-  await page.context().clearCookies()
-  await page.goto('/login')
-  await page.locator('#email').fill(email)
-  await page.locator('#password').fill(password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 })
 }
 
 // Create test image
@@ -87,7 +79,7 @@ test.describe('Data Integrity - Document Persistence', () => {
     await expect(async () => {
       // Clear editor content and try again
       await editor.click()
-      await page.keyboard.press('Meta+a')
+      await page.keyboard.press(platformShortcut('a'))
       await page.keyboard.press('Delete')
       await page.waitForTimeout(200)
       await page.keyboard.type('## My Test Heading', { delay: 20 })
@@ -204,6 +196,15 @@ test.describe('Data Integrity - Images', () => {
     await login(page)
   })
 
+  async function chooseImageFromSlashMenu(page: Page, filePath: string) {
+    const imageOption = page.getByRole('button', { name: /Image.*Upload/i })
+    await expect(imageOption).toBeVisible({ timeout: 10000 })
+    const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 30000 })
+    await imageOption.click()
+    const fileChooser = await fileChooserPromise
+    await fileChooser.setFiles(filePath)
+  }
+
   test('images persist after page reload', async ({ page }) => {
     await createNewDocument(page)
 
@@ -215,11 +216,7 @@ test.describe('Data Integrity - Images', () => {
     await page.waitForTimeout(500)
 
     const tmpPath = createTestImageFile()
-    const fileChooserPromise = page.waitForEvent('filechooser')
-    await page.keyboard.press('Enter')
-
-    const fileChooser = await fileChooserPromise
-    await fileChooser.setFiles(tmpPath)
+    await chooseImageFromSlashMenu(page, tmpPath)
 
     // Wait for upload
     await expect(editor.locator('img')).toBeVisible({ timeout: 5000 })
@@ -267,12 +264,7 @@ test.describe('Data Integrity - Images', () => {
     await page.waitForTimeout(500)
 
     const tmpPath1 = createTestImageFile()
-    let fileChooserPromise = page.waitForEvent('filechooser')
-    await page.keyboard.press('Enter')
-    let fileChooser = await fileChooserPromise
-    await fileChooser.setFiles(tmpPath1)
-
-    await page.waitForTimeout(2000)
+    await chooseImageFromSlashMenu(page, tmpPath1)
 
     // Upload second image
     await page.keyboard.press('End')
@@ -283,11 +275,24 @@ test.describe('Data Integrity - Images', () => {
     await page.waitForTimeout(500)
 
     const tmpPath2 = createTestImageFile()
-    fileChooserPromise = page.waitForEvent('filechooser')
-    await page.keyboard.press('Enter')
-    fileChooser = await fileChooserPromise
-    await fileChooser.setFiles(tmpPath2)
+    await chooseImageFromSlashMenu(page, tmpPath2)
 
+    // Wait until both images exist and both srcs are persisted URLs (not data:)
+    await expect(editor.locator('img')).toHaveCount(2, { timeout: 15000 })
+    await page.waitForFunction(
+      () => {
+        const imgs = document.querySelectorAll('.ProseMirror img')
+        if (imgs.length < 2) return false
+        return Array.from(imgs).every(img => {
+          const src = img.getAttribute('src') || ''
+          return src.startsWith('http') || src.includes('/api/files')
+        })
+      },
+      { timeout: 30000 }
+    )
+
+    // Wait for Yjs to flush to DB — CDN URL appearing means upload done, but doc save is separate
+    await expect(page.getByText('Saved')).toBeVisible({ timeout: 15000 })
     await page.waitForTimeout(3000)
 
     // Get image sources
@@ -342,7 +347,9 @@ test.describe('Data Integrity - Mentions', () => {
       // Wait for mention to be inserted
       await expect(editor.locator('.mention')).toBeVisible({ timeout: 3000 })
 
-      await page.waitForTimeout(2000)
+      // Wait for Yjs to sync and persist to DB before reloading
+      await expect(page.getByText('Saved')).toBeVisible({ timeout: 10000 })
+      await page.waitForTimeout(3000)
 
       // Reload
       await page.reload()
@@ -385,8 +392,11 @@ test.describe('Data Integrity - Mentions', () => {
       await page.waitForTimeout(500)
     }
 
-    // Wait for save
+    // Brief pause so Yjs debounce cycle starts after the last mention was inserted
     await page.waitForTimeout(2000)
+    // Now wait for 'Saved' — this should reflect the save that includes mention content
+    await expect(page.getByText('Saved')).toBeVisible({ timeout: 15000 })
+    await page.waitForTimeout(5000)
 
     const mentionCount = await editor.locator('.mention').count()
 

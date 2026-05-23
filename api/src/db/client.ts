@@ -13,13 +13,14 @@ config({ path: join(__dirname, '../../.env') });
 const { Pool } = pg;
 
 const isProduction = process.env.NODE_ENV === 'production';
+const isTest = process.env.NODE_ENV === 'test';
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   // Production-ready pool configuration
-  max: isProduction ? 20 : 10, // Max connections (default is 10)
+  max: isProduction ? 20 : isTest ? 6 : 10, // Keep test workers from over-allocating connections
   idleTimeoutMillis: 30000, // Close idle connections after 30 seconds
-  connectionTimeoutMillis: 2000, // Fail fast if can't connect in 2 seconds
+  connectionTimeoutMillis: isTest ? 10000 : 2000, // Testcontainers on Windows can take longer to hand out connections
   maxUses: 7500, // Recycle connections after 7500 queries to prevent memory leaks
   // DDoS protection: Terminate queries running longer than 30 seconds
   statement_timeout: 30000, // 30 seconds max query duration

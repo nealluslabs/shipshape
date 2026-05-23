@@ -254,8 +254,8 @@ test.describe('Toggle (Collapsible)', () => {
     await title.click();
     await page.keyboard.type('Persistent Toggle');
 
-    // Wait for Yjs sync
-    await page.waitForTimeout(2000);
+    // Wait for Yjs flush to DB before reload
+    await expect(page.getByText('Saved')).toBeVisible({ timeout: 15000 });
 
     // Hard refresh
     await page.reload();

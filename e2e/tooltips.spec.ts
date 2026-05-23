@@ -1,13 +1,6 @@
 import { test, expect } from './fixtures/isolated-env'
-
-// Helper to log in before tests that need auth
-async function login(page: import('@playwright/test').Page) {
-  await page.goto('/login')
-  await page.locator('#email').fill('dev@ship.local')
-  await page.locator('#password').fill('admin123')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 })
-}
+import { login } from './fixtures/auth'
+import { platformShortcut } from './fixtures/keyboard'
 
 test.describe('Icon Tooltips', () => {
   test('rail icons show tooltips on hover', async ({ page }) => {
@@ -88,7 +81,7 @@ test.describe('Icon Tooltips', () => {
     await page.waitForLoadState('networkidle')
 
     // Open command palette with keyboard shortcut
-    await page.keyboard.press('Meta+k')
+    await page.keyboard.press(platformShortcut('k'))
 
     // Wait for command palette to appear
     await page.waitForSelector('[role="dialog"][aria-label="Command palette"]', { timeout: 3000 })

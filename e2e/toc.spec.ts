@@ -1,19 +1,12 @@
 import { test, expect, Page } from './fixtures/isolated-env'
+import { login } from './fixtures/auth'
+import { platformShortcut } from './fixtures/keyboard'
 
 /**
  * Table of Contents (TOC) E2E Tests
  *
  * Tests TOC creation, updating, navigation, and persistence.
  */
-
-// Helper to login before each test
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.locator('#email').fill('dev@ship.local')
-  await page.locator('#password').fill('admin123')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 })
-}
 
 // Helper to create a new document and get to the editor
 async function createNewDocument(page: Page) {
@@ -220,16 +213,16 @@ test.describe('Table of Contents (TOC)', () => {
     await page.waitForTimeout(300)
 
     // Go to the very start of the document (above TOC, into heading)
-    await page.keyboard.press('Meta+ArrowUp')
+    await page.keyboard.press(platformShortcut('ArrowUp'))
     await page.waitForTimeout(100)
     // Select the entire first line (the heading text)
-    await page.keyboard.press('Shift+Meta+ArrowDown')
+    await page.keyboard.press(`Shift+${platformShortcut('ArrowDown')}`)
     await page.waitForTimeout(100)
     // Now type replacement - but Shift+Meta+ArrowDown may select too much
     // Instead, select just to end of current line
-    await page.keyboard.press('Meta+ArrowUp')  // Reset to start
+    await page.keyboard.press(platformShortcut('ArrowUp'))  // Reset to start
     await page.waitForTimeout(100)
-    await page.keyboard.press('Meta+Shift+ArrowRight')  // Select to end of line
+    await page.keyboard.press(`${platformShortcut('Shift+ArrowRight')}`)  // Select to end of line
     await page.waitForTimeout(100)
     await page.keyboard.type('New Title')
     await page.waitForTimeout(1000)

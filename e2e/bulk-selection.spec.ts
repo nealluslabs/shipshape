@@ -1,4 +1,6 @@
 import { test, expect } from './fixtures/isolated-env';
+import { login } from './fixtures/auth';
+import { platformShortcut } from './fixtures/keyboard';
 import { hoverWithRetry, waitForTableData } from './fixtures/test-helpers';
 
 /**
@@ -7,15 +9,6 @@ import { hoverWithRetry, waitForTableData } from './fixtures/test-helpers';
  * Superhuman-style multi-select UX with keyboard navigation
  * and bulk operations (archive, move to sprint, delete, change status).
  */
-
-// Helper to login before tests
-async function login(page: import('@playwright/test').Page) {
-  await page.goto('/login');
-  await page.locator('#email').fill('dev@ship.local');
-  await page.locator('#password').fill('admin123');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).not.toHaveURL('/login', { timeout: 10000 });
-}
 
 test.describe('Bulk Selection - List View', () => {
   test.describe('Checkbox Visibility', () => {
@@ -677,7 +670,7 @@ test.describe('Bulk Selection - Keyboard Navigation', () => {
       // Focus table and press Cmd+A
       const table = page.locator('table[role="grid"]');
       await table.focus();
-      await page.keyboard.press('Meta+a');
+      await page.keyboard.press(platformShortcut('a'));
 
       // All rows should be selected
       for (let i = 0; i < rowCount; i++) {
@@ -728,7 +721,7 @@ test.describe('Bulk Selection - Keyboard Navigation', () => {
       // Focus table and press Cmd+A to select all
       const table = page.locator('table[role="grid"]');
       await table.focus();
-      await page.keyboard.press('Meta+a');
+      await page.keyboard.press(platformShortcut('a'));
 
       // Verify all selected
       for (let i = 0; i < rowCount; i++) {
@@ -736,7 +729,7 @@ test.describe('Bulk Selection - Keyboard Navigation', () => {
       }
 
       // Press Cmd+A again to deselect all
-      await page.keyboard.press('Meta+a');
+      await page.keyboard.press(platformShortcut('a'));
 
       // All rows should be deselected
       for (let i = 0; i < rowCount; i++) {
@@ -1073,7 +1066,7 @@ test.describe('Bulk Selection - Tab/Filter Behavior', () => {
     // Focus table and press Cmd+A to select all
     const table = page.locator('table[role="grid"]');
     await table.focus();
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press(platformShortcut('a'));
 
     // All visible (filtered) rows should be selected
     for (let i = 0; i < filteredCount; i++) {
@@ -2177,7 +2170,7 @@ test.describe('Bulk Selection - Performance', () => {
 
     // Measure time to select all with Cmd+A
     const startTime = Date.now();
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press(platformShortcut('a'));
     const endTime = Date.now();
 
     // Wait for selection announcer to update
@@ -2200,7 +2193,7 @@ test.describe('Bulk Selection - Performance', () => {
 
     // Select multiple items using Cmd+A
     await table.focus();
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press(platformShortcut('a'));
 
     // Verify bulk action bar is visible
     const bulkBar = page.getByRole('region', { name: 'Bulk actions' });

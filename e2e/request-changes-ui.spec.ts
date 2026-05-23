@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/isolated-env';
+import { login } from './fixtures/auth';
 
 /**
  * E2E tests for Request Changes UI flow on the ReviewsPage.
@@ -11,15 +12,6 @@ import { test, expect } from './fixtures/isolated-env';
  * 5. Submit feedback and verify API call succeeds
  * 6. Legend shows all status colors
  */
-
-// Helper: login as admin
-async function login(page: import('@playwright/test').Page) {
-  await page.goto('/login');
-  await page.locator('#email').fill('dev@ship.local');
-  await page.locator('#password').fill('admin123');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 });
-}
 
 // Helper: get CSRF token
 async function getCsrf(page: import('@playwright/test').Page, apiUrl: string): Promise<string> {

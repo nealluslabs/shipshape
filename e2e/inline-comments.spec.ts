@@ -1,12 +1,10 @@
 import { test, expect } from './fixtures/isolated-env'
+import { login } from './fixtures/auth'
+import { platformShortcut } from './fixtures/keyboard'
 
 test.describe('Inline Comments', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/login')
-    await page.locator('#email').fill('dev@ship.local')
-    await page.locator('#password').fill('admin123')
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await expect(page).not.toHaveURL('/login', { timeout: 5000 })
+    await login(page)
   })
 
   /**
@@ -15,7 +13,7 @@ test.describe('Inline Comments', () => {
   async function createDocumentWithText(page: any, text: string) {
     await page.goto('/docs')
     const newButton = page.getByRole('button', { name: 'New Document', exact: true })
-    await expect(newButton).toBeVisible({ timeout: 5000 })
+    await expect(newButton).toBeVisible({ timeout: 30000 })
     await newButton.click()
     await expect(page).toHaveURL(/\/documents\/[a-f0-9-]+/, { timeout: 10000 })
     await expect(page.locator('.ProseMirror')).toBeVisible({ timeout: 5000 })
@@ -100,7 +98,7 @@ test.describe('Inline Comments', () => {
     await selectText(page, 'keyboard shortcut')
 
     // Press Cmd+Shift+M
-    await page.keyboard.press('Meta+Shift+m')
+    await page.keyboard.press(platformShortcut('Shift+m'))
 
     // Comment input should appear
     const commentInput = page.getByRole('textbox', { name: 'Write a comment...' })

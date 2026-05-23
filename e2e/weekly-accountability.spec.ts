@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/isolated-env';
+import { getPersonIdForUser, loginAndGetContext } from './fixtures/auth';
 
 /**
  * E2E tests for Weekly Accountability Documents feature.
@@ -12,48 +13,6 @@ import { test, expect } from './fixtures/isolated-env';
  * These tests use API calls directly to test the inference logic
  * without UI flakiness.
  */
-
-// Helper to get CSRF token for API requests
-async function getCsrfToken(page: import('@playwright/test').Page, apiUrl: string): Promise<string> {
-  const response = await page.request.get(`${apiUrl}/api/csrf-token`);
-  expect(response.ok()).toBe(true);
-  const { token } = await response.json();
-  return token;
-}
-
-// Helper to login and get user context
-async function loginAndGetContext(page: import('@playwright/test').Page, apiUrl: string) {
-  await page.goto('/login');
-  await page.locator('#email').fill('dev@ship.local');
-  await page.locator('#password').fill('admin123');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).not.toHaveURL('/login', { timeout: 5000 });
-
-  const csrfToken = await getCsrfToken(page, apiUrl);
-
-  const meResponse = await page.request.get(`${apiUrl}/api/auth/me`);
-  expect(meResponse.ok()).toBe(true);
-  const meData = await meResponse.json();
-  const userId = meData.data.user.id;
-
-  return { csrfToken, userId };
-}
-
-// Helper to get person document ID for the current user
-async function getPersonIdForUser(
-  page: import('@playwright/test').Page,
-  apiUrl: string,
-  userId: string
-): Promise<string> {
-  const response = await page.request.get(`${apiUrl}/api/documents?document_type=person`);
-  expect(response.ok()).toBe(true);
-  const docs = await response.json();
-  const person = docs.find(
-    (d: { properties?: { user_id?: string } }) => d.properties?.user_id === userId
-  );
-  expect(person, 'User should have an associated person document').toBeTruthy();
-  return person.id;
-}
 
 // Helper to create a project for testing
 async function createTestProject(
@@ -399,13 +358,17 @@ test.describe('Project Allocation Grid API', () => {
     });
     const program = await programResponse.json();
 
+    // Use week 99 to avoid idempotency collision — all tests share one DB with PLAYWRIGHT_WORKERS=1,
+    // and other tests may have already created a plan for week 1 for this person without a project_id.
+    const testWeekNumber = 99;
+
     // Create a sprint for the current week
     const sprintResponse = await page.request.post(`${apiServer.url}/api/weeks`, {
       headers: { 'x-csrf-token': csrfToken },
       data: {
         title: 'Test Sprint',
         program_id: program.id,
-        sprint_number: 1,
+        sprint_number: testWeekNumber,
         owner_id: userId,
       },
     });
@@ -419,7 +382,7 @@ test.describe('Project Allocation Grid API', () => {
         properties: {
           project_id: projectId,
           assignee_ids: [personId],
-          sprint_number: 1,
+          sprint_number: testWeekNumber,
         },
       },
     });
@@ -445,7 +408,7 @@ test.describe('Project Allocation Grid API', () => {
       data: {
         person_id: personId,
         project_id: projectId,
-        week_number: 1,
+        week_number: testWeekNumber,
       },
     });
     const plan = await planResponse.json();
@@ -462,11 +425,11 @@ test.describe('Project Allocation Grid API', () => {
     const personInGrid = grid.people.find((p: { id: string }) => p.id === personId);
     expect(personInGrid, 'Person should appear in allocation grid').toBeTruthy();
 
-    // Person should have week 1 data
-    const week1Data = personInGrid.weeks[1];
-    if (week1Data) {
-      expect(week1Data.isAllocated).toBe(true);
-      expect(week1Data.planId).toBe(plan.id);
+    // Person should have data for the test week
+    const weekData = personInGrid.weeks[testWeekNumber];
+    if (weekData) {
+      expect(weekData.isAllocated).toBe(true);
+      expect(weekData.planId).toBe(plan.id);
     }
   });
 

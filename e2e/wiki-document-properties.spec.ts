@@ -104,10 +104,12 @@ test.describe('Wiki Document Properties Sidebar', () => {
       const maintainerButton = page.locator('label:has-text("Maintainer")').locator('..').locator('button');
       await maintainerButton.click();
       await page.waitForSelector('[cmdk-list]', { timeout: 5000 });
+      const patchDone = page.waitForResponse(
+        resp => /\/api\/documents\//.test(resp.url()) && resp.request().method() === 'PATCH',
+        { timeout: 10000 }
+      );
       await page.locator('[cmdk-item]').filter({ hasText: 'Bob Martinez' }).click();
-
-      // Wait for save to complete
-      await page.waitForTimeout(1000);
+      await patchDone;
 
       // Reload the page
       await page.reload();

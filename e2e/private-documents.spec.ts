@@ -1,4 +1,5 @@
 import { test, expect, Page } from './fixtures/isolated-env';
+import { login } from './fixtures/auth';
 
 // Helper to clear TanStack Query's IndexedDB cache
 // This is needed because TanStack Query persists to IndexedDB and won't refetch
@@ -13,17 +14,6 @@ async function clearQueryCache(page: Page) {
       }
     }
   });
-}
-
-// Helper to login as a specific user and get CSRF token
-async function login(page: Page, email: string, password: string = 'admin123') {
-  await page.context().clearCookies();
-  await page.goto('/login');
-  await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 });
-  await page.locator('#email').fill(email);
-  await page.locator('#password').fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).not.toHaveURL('/login', { timeout: 10000 });
 }
 
 // Login as dev user (admin)

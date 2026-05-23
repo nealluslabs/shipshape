@@ -1,18 +1,11 @@
 import { test, expect } from './fixtures/isolated-env';
+import { login } from './fixtures/auth';
 
 type ReviewArtifacts = {
   sprintId: string;
   planId: string;
   retroId: string;
 };
-
-async function login(page: import('@playwright/test').Page) {
-  await page.goto('/login');
-  await page.locator('#email').fill('dev@ship.local');
-  await page.locator('#password').fill('admin123');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).not.toHaveURL('/login', { timeout: 10000 });
-}
 
 async function getCsrf(page: import('@playwright/test').Page, apiUrl: string): Promise<string> {
   const response = await page.request.get(`${apiUrl}/api/csrf-token`);

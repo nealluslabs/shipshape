@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/client.js';
 import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
+import { sanitizeTitle } from '../utils/sanitize.js';
 import { isWorkspaceAdmin } from '../middleware/visibility.js';
 import { handleVisibilityChange, handleDocumentConversion, invalidateDocumentCache, broadcastToUser } from '../collaboration/index.js';
 import { extractHypothesisFromContent, extractSuccessCriteriaFromContent, extractVisionFromContent, extractGoalsFromContent, checkDocumentCompleteness } from '../utils/extractHypothesis.js';
@@ -512,6 +513,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
     }
 
     const { title, document_type, parent_id, program_id, sprint_id, properties, content, belongs_to } = parsed.data;
+    const safeTitle = sanitizeTitle(title);
     let { visibility } = parsed.data;
 
     // If parent_id is provided and visibility is not specified, inherit from parent
@@ -534,7 +536,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       `INSERT INTO documents (workspace_id, document_type, title, parent_id, properties, created_by, visibility, content)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [req.workspaceId, document_type, title, parent_id || null, JSON.stringify(properties || {}), req.userId, visibility, content ? JSON.stringify(content) : null]
+      [req.workspaceId, document_type, safeTitle, parent_id || null, JSON.stringify(properties || {}), req.userId, visibility, content ? JSON.stringify(content) : null]
     );
 
     const newDoc = result.rows[0];
@@ -658,7 +660,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
 
     if (data.title !== undefined) {
       updates.push(`title = $${paramIndex++}`);
-      values.push(data.title);
+      values.push(sanitizeTitle(data.title));
     }
     if (data.content !== undefined) {
       updates.push(`content = $${paramIndex++}`);

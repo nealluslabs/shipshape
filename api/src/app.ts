@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -49,7 +49,6 @@ const { csrfSynchronisedProtection, generateToken } = csrfSync({
 });
 
 // Conditional CSRF middleware - skip for API token auth (Bearer tokens are not vulnerable to CSRF)
-import { Request, Response, NextFunction } from 'express';
 const conditionalCsrf = (req: Request, res: Response, next: NextFunction) => {
   const authHeader = req.headers?.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -239,6 +238,27 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
   // Initialize CAIA OAuth client at startup
   initializeCAIA().catch((err) => {
     console.warn('CAIA initialization failed:', err);
+  });
+
+  // Centralized JSON error handler. Without this, Express's default HTML
+  // error page is returned for malformed JSON bodies and other middleware
+  // errors — leaking framework template, stack traces in dev mode, and
+  // internal file paths. The probe (cat8 HDR-004) flags this as a verbose
+  // error leak. This handler converts all unhandled errors to a generic
+  // JSON response with no stack/path/SQL detail in the body.
+  app.use((err: Error & { status?: number; statusCode?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
+    if (res.headersSent) return;
+    const status = err.status ?? err.statusCode ?? (err instanceof SyntaxError && 'body' in err ? 400 : 500);
+    let code = 'INTERNAL_ERROR';
+    let message = 'An unexpected error occurred.';
+    if (status === 400) { code = 'BAD_REQUEST';   message = 'Bad request.'; }
+    if (status === 401) { code = 'UNAUTHORIZED';  message = 'Unauthorized.'; }
+    if (status === 403) { code = 'FORBIDDEN';     message = 'Forbidden.'; }
+    if (status === 404) { code = 'NOT_FOUND';     message = 'Not found.'; }
+    if (status === 413) { code = 'PAYLOAD_TOO_LARGE'; message = 'Payload too large.'; }
+    // Log full detail server-side; do not echo to client.
+    console.error('[error-handler]', status, err.message, err.stack);
+    res.status(status).json({ success: false, error: { code, message } });
   });
 
   return app;

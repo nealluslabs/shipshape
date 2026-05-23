@@ -40,6 +40,7 @@
     "@testcontainers/postgresql": "^11.11.0",
     "@types/supertest": "^6.0.3",
     "@vitest/ui": "^4.0.16",
+    "autocannon": "^8.0.0",
     "get-port": "^7.1.0",
     "husky": "^9.1.7",
     "lighthouse": "^13.3.0",

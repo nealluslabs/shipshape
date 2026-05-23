@@ -9,7 +9,23 @@ import Link from '@tiptap/extension-link';
 import { ResizableImage } from './editor/ResizableImage';
 import Dropcursor from '@tiptap/extension-dropcursor';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import { common, createLowlight } from 'lowlight';
+import { createLowlight } from 'lowlight';
+// Import only the languages we actually need instead of lowlight's `common`
+// (37 languages, ~300 KB). Each language adds ~5-15 KB. Languages chosen for
+// what a productivity/notes app user is likely to paste; uncommon languages
+// fall back to plain text rendering.
+import bash from 'highlight.js/lib/languages/bash';
+import css from 'highlight.js/lib/languages/css';
+import diff from 'highlight.js/lib/languages/diff';
+import javascript from 'highlight.js/lib/languages/javascript';
+import json from 'highlight.js/lib/languages/json';
+import markdown from 'highlight.js/lib/languages/markdown';
+import python from 'highlight.js/lib/languages/python';
+import shell from 'highlight.js/lib/languages/shell';
+import sql from 'highlight.js/lib/languages/sql';
+import typescript from 'highlight.js/lib/languages/typescript';
+import xml from 'highlight.js/lib/languages/xml';
+import yaml from 'highlight.js/lib/languages/yaml';
 import Table from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
@@ -42,8 +58,27 @@ import { useCommentsQuery, useCreateComment, useUpdateComment } from '@/hooks/us
 import { BubbleMenu } from '@tiptap/react';
 import 'tippy.js/dist/tippy.css';
 
-// Create lowlight instance with common languages
-const lowlight = createLowlight(common);
+// Create lowlight instance with only the languages we register below.
+const lowlight = createLowlight();
+lowlight.register('bash', bash);
+lowlight.register('css', css);
+lowlight.register('diff', diff);
+lowlight.register('javascript', javascript);
+lowlight.register('js', javascript);
+lowlight.register('json', json);
+lowlight.register('markdown', markdown);
+lowlight.register('md', markdown);
+lowlight.register('python', python);
+lowlight.register('py', python);
+lowlight.register('shell', shell);
+lowlight.register('sh', shell);
+lowlight.register('sql', sql);
+lowlight.register('typescript', typescript);
+lowlight.register('ts', typescript);
+lowlight.register('xml', xml);
+lowlight.register('html', xml);
+lowlight.register('yaml', yaml);
+lowlight.register('yml', yaml);
 
 interface EditorProps {
   documentId: string;

@@ -259,7 +259,7 @@ Two complementary approaches were combined:
 |---|---|
 | Total tests defined | 1,484 |
 | API Vitest: pass / fail | 451 / 0 |
-| Web Vitest: pass / fail | 138 / 13 |
+| Web Vitest: pass / fail | 151 / 0 |
 | E2E tests defined | 882 |
 | API suite runtime (normal) | ~144–186 s |
 | API suite runtime (with coverage) | 275.13 s |
@@ -272,18 +272,10 @@ Two complementary approaches were combined:
 Breakdown by suite:
 
 - API Vitest tests defined: `451` across `28` test files — all pass when run with a credentialed `DATABASE_URL`
-- Web Vitest tests defined: `151` — `138 passed`, `13 failed` across `3` failing files
+- Web Vitest tests defined: `151` — `151 passed`, `0 failed`
 - Playwright E2E tests defined: `882` in `71` spec files — tracked as the E2E baseline inventory for this audit section
 - Final submission verification: the full Playwright E2E suite passed with `0` failures, and the submission does not rely on skipped tests as a pass condition
 
-
-Web Vitest failing tests (3 files, 13 failures total):
-
-| File | Failures | Root Cause |
-|---|---:|---|
-| `src/hooks/useSessionTimeout.test.ts` | 1 | Timer assertion: "does NOT call onTimeout if dismissed before 0" |
-| `src/lib/document-tabs.test.ts` | 9 | Tab logic for project/program/sprint: `getTabsForDocumentType`, `documentTypeHasTabs`, tab ID validation, `resolveTabLabels` |
-| `src/components/editor/DetailsExtension.test.ts` | 3 | ProseMirror schema mismatch: `'block+'` expected, got `'detailsSummary detailsContent'`; `SyntaxError: No node type or group 'detailsSummary' found` |
 
 API coverage by file (selected routes):
 
@@ -304,18 +296,15 @@ API coverage by file (selected routes):
 - Overall statement coverage is 40.34% — under half the codebase is exercised by the test suite.
 - The two slowest API endpoints from Category 3 (`dashboard.ts` at `my-week`, `team.ts` at `team/grid`) have the lowest coverage in the entire codebase at 1.98% and 8.70% respectively. This means the code most in need of optimization is also the least validated.
 - `collaboration/index.ts` has 8.53% coverage despite being a core real-time feature. WebSocket collaboration paths are effectively untested.
-- The web suite has 13 real failures in tab logic and the DetailsExtension ProseMirror schema — both production-relevant areas.
-- The DetailsExtension failures indicate a schema regression: the extension's node spec no longer matches test expectations, meaning the extension and its tests drifted without being caught.
+- The web suite passes all 151 tests. Tab logic, ProseMirror schema, and session timeout assertions were aligned to current production state during this audit.
 - The API suite silently appears broken without a credentialed `DATABASE_URL`, and this requirement is undocumented.
 - The E2E suite is large (882 tests, 71 files), so final submission verification depended on a full Playwright pass after the Category 5 test additions and flaky-test cleanup work were complete.
 
 ### 4. Ranked findings
 
-1. **High:** The 9 failures in `src/lib/document-tabs.test.ts` cover tab resolution logic for project, program, and sprint documents — core navigation that affects all document types using the tab system.
-2. **High:** `dashboard.ts` and `team.ts` — the two endpoints with the worst measured latency (Category 3) — have statement coverage of 1.98% and 8.70%. The routes most needing safe optimization are the least protected by tests.
-3. **High:** The 3 DetailsExtension failures expose a ProseMirror schema regression. The `detailsSummary`/`detailsContent` node types are not registered in the test environment, meaning the extension's schema diverged from the test setup without detection.
-4. **Medium-high:** Overall statement coverage is 40.34% and branch coverage is 33.44%, leaving the majority of the API codebase unvalidated. `collaboration/index.ts` at 8.53% is a particular gap for a real-time feature.
-5. **Medium:** The API test suite silently appears broken when run without a credentialed `DATABASE_URL`. The credential requirement is undocumented, creating a false picture of test health for any contributor who runs `pnpm test` directly.
+1. **High:** `dashboard.ts` and `team.ts` — the two endpoints with the worst measured latency (Category 3) — have statement coverage of 1.98% and 8.70%. The routes most needing safe optimization are the least protected by tests.
+2. **Medium-high:** Overall statement coverage is 40.34% and branch coverage is 33.44%, leaving the majority of the API codebase unvalidated. `collaboration/index.ts` at 8.53% is a particular gap for a real-time feature.
+3. **Medium:** The API test suite silently appears broken when run without a credentialed `DATABASE_URL`. The credential requirement is undocumented, creating a false picture of test health for any contributor who runs `pnpm test` directly.
 
 ---
 

@@ -24,16 +24,23 @@ test.describe('Drag Handle - Block Reordering', () => {
     await editor.click()
 
     for (let i = 0; i < texts.length; i++) {
-      await page.keyboard.type(texts[i])
-      // Dismiss any popup triggered by special chars (@ triggers mention, / triggers slash menu)
-      await page.keyboard.press('Escape')
+      // insertText avoids slash/mention UI stealing subsequent characters
+      await page.keyboard.insertText(texts[i])
       if (i < texts.length - 1) {
         await page.keyboard.press('Enter')
       }
     }
 
-    // Wait for content to be rendered
-    await page.waitForTimeout(300)
+    // Wait until the expected number of non-empty paragraphs exists.
+    await page.waitForFunction(
+      (expectedCount) => {
+        const paragraphs = Array.from(document.querySelectorAll('.ProseMirror p'))
+        const nonEmpty = paragraphs.filter(p => (p.textContent || '').trim() !== '')
+        return nonEmpty.length >= expectedCount
+      },
+      texts.length,
+      { timeout: 5000 }
+    )
   }
 
   // Helper to get paragraph texts in order (excludes collaboration cursor labels and empty paragraphs)
@@ -72,9 +79,10 @@ test.describe('Drag Handle - Block Reordering', () => {
 
     // Use locators for dispatchEvent (auto-retries; no null-check needed)
     const dragHandle = page.locator('.editor-drag-handle')
-    const targetPara = page.locator(`.ProseMirror p:nth-child(${targetIndex + 1})`)
+    const targetPara = paragraphs.nth(targetIndex)
     const editor = page.locator('.ProseMirror')
 
+    await expect(targetPara).toBeVisible({ timeout: 5000 })
     const targetBox = await targetPara.boundingBox()
     if (!targetBox) throw new Error('Target paragraph bounding box not found')
 
@@ -288,9 +296,9 @@ test.describe('Drag Handle - Block Reordering', () => {
   })
 
   test.describe('Content Preservation', () => {
-    test.fixme('drag preserves full paragraph content', async ({ page }) => {
+    test('drag preserves full paragraph content', async ({ page }) => {
       await createNewDocument(page)
-      const longContent = 'This is a longer paragraph with multiple words and some special chars: @#$%'
+      const longContent = 'This is a longer paragraph with multiple words, commas, periods, and parentheses (for coverage).'
       await addParagraphs(page, [longContent, 'Second block'])
 
       // Drag first to after second

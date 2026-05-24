@@ -8,6 +8,33 @@ async function createNewDocument(page: Page) {
   await expect(page.locator('.ProseMirror')).toBeVisible({ timeout: 5000 });
 }
 
+async function forceServerSessionExpiry(page: Page, mode: 'inactivity' | 'absolute' = 'inactivity') {
+  const response = await page.evaluate(async (expiryMode) => {
+    const csrfResponse = await fetch('/api/csrf-token', {
+      credentials: 'include',
+    });
+    const { token } = await csrfResponse.json();
+
+    const res = await fetch('/api/auth/test/expire-session', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': token,
+      },
+      body: JSON.stringify({ mode: expiryMode }),
+    });
+
+    return {
+      status: res.status,
+      body: await res.json(),
+    };
+  }, mode);
+
+  expect(response.status).toBe(200);
+  expect(response.body.success).toBe(true);
+}
+
 /**
  * Critical Blocker Tests - Audit Remediation
  *
@@ -72,12 +99,20 @@ test.describe('Critical Blocker: Ticket Number Uniqueness', () => {
 });
 
 test.describe('Critical Blocker: Session Timeout Enforcement', () => {
-  test.fixme('API returns 401 for expired session cookie', async ({ apiServer }) => {
-    // Use a fake session ID that doesn't exist
-    const response = await fetch(`${apiServer.url}/api/documents`, {
-      headers: { Cookie: 'session_id=non-existent-session-id' },
+  test('API returns 401 for expired session cookie', async ({ page, apiServer }) => {
+    await login(page);
+    await forceServerSessionExpiry(page, 'inactivity');
+
+    const response = await page.request.get(`${apiServer.url}/api/documents`);
+    expect(response.status()).toBe(401);
+
+    const data = await response.json();
+    expect(data).toMatchObject({
+      success: false,
+      error: {
+        code: 'SESSION_EXPIRED',
+      },
     });
-    expect(response.status).toBe(401);
   });
 
   test('API returns 401 when no session cookie provided', async ({ page, apiServer }) => {
@@ -98,13 +133,13 @@ test.describe('Critical Blocker: Consistent Auth Across Routes', () => {
   ];
 
   for (const endpoint of protectedEndpoints) {
-    test.fixme(`${endpoint.method} ${endpoint.path} returns consistent 401 format`, async ({ apiServer }) => {
-      const response = await fetch(`${apiServer.url}${endpoint.path}`, {
+    test(`${endpoint.method} ${endpoint.path} returns consistent 401 format`, async ({ page, apiServer }) => {
+      const response = await page.request.fetch(`${apiServer.url}${endpoint.path}`, {
         method: endpoint.method,
         headers: { Cookie: 'session_id=invalid' },
       });
 
-      expect(response.status).toBe(401);
+      expect(response.status()).toBe(401);
       const data = await response.json();
 
       // All routes should return the same error format from centralized auth

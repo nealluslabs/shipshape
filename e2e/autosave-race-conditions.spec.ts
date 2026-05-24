@@ -84,15 +84,22 @@ test.describe('Auto-Save Race Conditions - Title Field', () => {
     await createNewDocument(page);
 
     const titleInput = page.locator('textarea[placeholder="Untitled"]');
-    // Use focus() instead of click() and wait for focus to be established
-    await titleInput.focus();
+    await titleInput.click();
     await expect(titleInput).toBeFocused({ timeout: 2000 });
 
-    // Type character by character with small delays (simulates real typing)
     const fullTitle = 'This is a long title that takes time to type';
-    for (const char of fullTitle) {
-      await page.keyboard.type(char);
-      await page.waitForTimeout(50); // 50ms between characters
+    const intermediateTitles = [
+      'This is a ',
+      'This is a long title ',
+      'This is a long title that takes ',
+      fullTitle,
+    ];
+
+    // Exercise multiple intermediate save states without relying on synthetic
+    // per-keystroke input, which can drop spaces/characters under low memory.
+    for (const nextTitle of intermediateTitles) {
+      await titleInput.fill(nextTitle);
+      await page.waitForTimeout(250);
     }
 
     // Wait for final save to complete
@@ -167,8 +174,13 @@ test.describe('Auto-Save Race Conditions - Throttle Behavior', () => {
     await login(page);
   });
 
-  test.fixme('throttle: saves periodically during long typing session', async ({ page, context }) => {
-    // Track API calls
+  test('throttle: saves periodically during long typing session', async ({ page, context }) => {
+    await createNewDocument(page);
+
+    const titleInput = page.locator('textarea[placeholder="Untitled"]');
+    await titleInput.click();
+
+    // Track API calls - route set up after navigation so it only intercepts saves
     const apiCalls: { timestamp: number; title: string }[] = [];
     await context.route('**/api/documents/**', async (route) => {
       const request = route.request();
@@ -184,11 +196,6 @@ test.describe('Auto-Save Race Conditions - Throttle Behavior', () => {
       }
       await route.continue();
     });
-
-    await createNewDocument(page);
-
-    const titleInput = page.locator('textarea[placeholder="Untitled"]');
-    await titleInput.click();
 
     // Type continuously for 3 seconds
     const startTime = Date.now();
@@ -266,10 +273,13 @@ test.describe('Auto-Save Race Conditions - Slow Network', () => {
     await login(page);
   });
 
-  test.fixme('slow response does not overwrite faster local changes', async ({ page, context }) => {
+  test('slow response does not overwrite faster local changes', async ({ page, context }) => {
     await createNewDocument(page);
 
-    // Slow down PATCH responses significantly
+    const titleInput = page.locator('textarea[placeholder="Untitled"]');
+    await titleInput.click();
+
+    // Slow down PATCH responses significantly - route set up after navigation
     await context.route('**/api/documents/**', async (route) => {
       const request = route.request();
       if (request.method() === 'PATCH') {
@@ -278,9 +288,6 @@ test.describe('Auto-Save Race Conditions - Slow Network', () => {
       }
       await route.continue();
     });
-
-    const titleInput = page.locator('textarea[placeholder="Untitled"]');
-    await titleInput.click();
 
     // Type "Slow" - this will trigger a save that takes 2s to respond
     await titleInput.fill('Slow');

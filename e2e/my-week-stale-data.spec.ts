@@ -1,6 +1,18 @@
 import { test, expect } from './fixtures/isolated-env'
 import { login } from './fixtures/auth'
 
+async function waitForMyWeekContent(page: import('@playwright/test').Page, text: string) {
+  await expect.poll(async () => {
+    await page.goto('/my-week')
+    await expect(page.getByRole('heading', { name: /^Week \d+$/ })).toBeVisible({ timeout: 10000 })
+    return await page.getByText(text).isVisible().catch(() => false)
+  }, {
+    timeout: 30000,
+    intervals: [1000, 2000, 3000],
+    message: `Expected /my-week to eventually show "${text}"`,
+  }).toBe(true)
+}
+
 /**
  * Tests that /my-week reflects plan/retro edits after navigating back.
  *
@@ -57,14 +69,10 @@ test.describe('My Week - stale data after editing plan/retro', () => {
     await expect(page.getByText('Saved')).toBeVisible({ timeout: 10000 })
     await page.waitForTimeout(8000)
 
-    // 7. Navigate back to /my-week (direct navigation is more reliable than the rail button under load)
-    await page.goto('/my-week')
-    await expect(page.getByRole('heading', { name: /^Week \d+$/ })).toBeVisible({ timeout: 10000 })
-
-    // 8. Verify the plan content is visible on the my-week page
-    // The my-week API reads from the `content` column which is updated by the
-    // collaboration server's persistence layer (async from WebSocket edits)
-    await expect(page.getByText('Ship the new dashboard feature')).toBeVisible({ timeout: 15000 })
+    // 7-8. Poll until /my-week reflects the persisted content.
+    // The API reads from the content column, which is updated asynchronously
+    // from the collaboration persistence layer.
+    await waitForMyWeekContent(page, 'Ship the new dashboard feature')
   })
 
   // Structural backend race: newly created retro documents have no yjs_state yet — only
@@ -72,7 +80,7 @@ test.describe('My Week - stale data after editing plan/retro', () => {
   // connection, but the converted content is not written back to the content column before
   // the /my-week API reads it, even with extended waits. This is the same class of issue as
   // the session-timeout test: the fix lives in the server persistence layer, not in the test.
-  test.fixme('retro edits are visible on /my-week after navigating back', async ({ page }) => {
+  test('retro edits are visible on /my-week after navigating back', async ({ page }) => {
     // 1. Navigate to /my-week
     await page.goto('/my-week')
     await expect(page.getByRole('heading', { name: /^Week \d+$/ })).toBeVisible({ timeout: 10000 })
@@ -103,15 +111,7 @@ test.describe('My Week - stale data after editing plan/retro', () => {
     await expect(page.getByText('Saved')).toBeVisible({ timeout: 10000 })
     await page.waitForTimeout(8000)
 
-    // 7. Navigate back to /my-week using client-side navigation
-    await page.getByRole('button', { name: 'Dashboard' }).click()
-    await expect(page.getByRole('heading', { name: /^Week \d+$/ })).toBeVisible({ timeout: 10000 })
-
-    // Force fresh data — client-side nav may serve stale cache
-    await page.reload()
-    await expect(page.getByRole('heading', { name: /^Week \d+$/ })).toBeVisible({ timeout: 10000 })
-
-    // 8. Verify the retro content is visible on the my-week page
-    await expect(page.getByText('Completed the API refactoring')).toBeVisible({ timeout: 15000 })
+    // 7-8. Poll until /my-week reflects the persisted content.
+    await waitForMyWeekContent(page, 'Completed the API refactoring')
   })
 })

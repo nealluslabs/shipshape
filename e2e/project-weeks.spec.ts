@@ -134,7 +134,7 @@ test.describe('Project Weeks Tab', () => {
     await expect(page.locator('a:has-text("Click Test Project")')).toBeVisible();
   });
 
-  test.fixme('project link in Properties sidebar navigates back to project', async ({ page, apiServer }) => {
+  test('project link in Properties sidebar navigates back to project', async ({ page, apiServer }) => {
     const { csrfToken, userId } = await loginAndGetContext(page, apiServer.url);
     const personId = await getPersonIdForUser(page, apiServer.url, userId);
 
@@ -160,7 +160,7 @@ test.describe('Project Weeks Tab', () => {
     await expect(page.locator('text=Weekly Plan')).toBeVisible({ timeout: 10000 });
 
     // Click the project link to navigate back
-    const projectLink = page.locator('a:has-text("Navigation Test Project")');
+    const projectLink = page.getByRole('link', { name: 'Navigation Test Project' });
     await expect(projectLink).toBeVisible({ timeout: 10000 });
     await projectLink.click();
 

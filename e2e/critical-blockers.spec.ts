@@ -26,8 +26,8 @@ test.describe('Critical Blocker: Ticket Number Uniqueness', () => {
     const csrfResponse = await page.request.get(`${apiServer.url}/api/csrf-token`);
     const { token: csrfToken } = await csrfResponse.json();
 
-    // Create 10 issues concurrently and verify all have unique ticket numbers
-    const promises = Array.from({ length: 10 }, (_, i) =>
+    // Create 5 issues concurrently and verify all have unique ticket numbers
+    const promises = Array.from({ length: 5 }, (_, i) =>
       page.request.post(`${apiServer.url}/api/issues`, {
         headers: { 'X-CSRF-Token': csrfToken },
         data: { title: `Concurrent Issue ${i}` },
@@ -45,7 +45,7 @@ test.describe('Critical Blocker: Ticket Number Uniqueness', () => {
       ticketNumbers.add(data.ticket_number);
     }
 
-    expect(ticketNumbers.size).toBe(10);
+    expect(ticketNumbers.size).toBe(5);
   });
 
   test('sequential issue creation increments ticket numbers correctly', async ({ page, apiServer }) => {

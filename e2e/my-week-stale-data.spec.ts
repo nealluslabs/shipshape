@@ -47,8 +47,8 @@ test.describe('My Week - stale data after editing plan/retro', () => {
     await expect(page.getByText('Saved')).toBeVisible({ timeout: 10000 })
     await page.waitForTimeout(8000)
 
-    // 7. Navigate back to /my-week using client-side navigation (Dashboard icon in rail)
-    await page.getByRole('button', { name: 'Dashboard' }).click()
+    // 7. Navigate back to /my-week (direct navigation is more reliable than the rail button under load)
+    await page.goto('/my-week')
     await expect(page.getByRole('heading', { name: /^Week \d+$/ })).toBeVisible({ timeout: 10000 })
 
     // 8. Verify the plan content is visible on the my-week page

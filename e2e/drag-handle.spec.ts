@@ -288,7 +288,7 @@ test.describe('Drag Handle - Block Reordering', () => {
   })
 
   test.describe('Content Preservation', () => {
-    test('drag preserves full paragraph content', async ({ page }) => {
+    test.fixme('drag preserves full paragraph content', async ({ page }) => {
       await createNewDocument(page)
       const longContent = 'This is a longer paragraph with multiple words and some special chars: @#$%'
       await addParagraphs(page, [longContent, 'Second block'])

@@ -31,7 +31,7 @@ test.describe('Docs Mode (Phase 3)', () => {
 
     // Either shows documents (buttons) or "No documents yet"
     const hasDocuments = await page.locator('button:has(svg)').count() > 1 // More than just New Document button
-    const hasEmptyState = await page.getByText(/no documents yet/i).isVisible()
+    const hasEmptyState = await page.getByText(/no documents yet/i).first().isVisible()
     expect(hasDocuments || hasEmptyState).toBeTruthy()
   })
 

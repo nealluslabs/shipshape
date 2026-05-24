@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { WeekTimeline, getCurrentSprintNumber, type Sprint } from '@/components/week/WeekTimeline';
 import { WeekDetailView } from '@/components/week/WeekDetailView';
@@ -17,19 +17,20 @@ import type { DocumentTabProps } from '@/lib/document-tabs';
 export default function ProgramSprintsTab({ documentId, nestedPath }: DocumentTabProps) {
   const navigate = useNavigate();
   const { sprints, loading, workspaceSprintStartDate } = useSprints(documentId);
+  const [localSelectedSprintId, setLocalSelectedSprintId] = useState<string | null>(null);
 
-  // If nestedPath is provided and looks like a UUID, show sprint detail
+  // If nestedPath is provided and looks like a UUID, show sprint detail view
   const isUuid = nestedPath && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(nestedPath);
-  const selectedSprintId = isUuid ? nestedPath : null;
+  const urlSelectedSprintId = isUuid ? nestedPath : null;
 
-  // Handle sprint selection from timeline
+  // Single click: highlight sprint in timeline without navigating
   const handleSelectSprint = useCallback((_sprintNumber: number, sprint: Sprint | null) => {
     if (sprint) {
-      navigate(`/documents/${documentId}/sprints/${sprint.id}`);
+      setLocalSelectedSprintId(sprint.id);
     }
-  }, [documentId, navigate]);
+  }, []);
 
-  // Handle sprint open (double-click or direct navigation)
+  // Double click: navigate to sprint detail
   const handleOpenSprint = useCallback((sprintId: string) => {
     navigate(`/documents/${documentId}/sprints/${sprintId}`);
   }, [documentId, navigate]);
@@ -56,7 +57,7 @@ export default function ProgramSprintsTab({ documentId, nestedPath }: DocumentTa
         <WeekTimeline
           sprints={sprints}
           workspaceSprintStartDate={workspaceSprintStartDate}
-          selectedSprintId={selectedSprintId ?? undefined}
+          selectedSprintId={localSelectedSprintId ?? urlSelectedSprintId ?? undefined}
           onSelectSprint={handleSelectSprint}
           onOpenSprint={handleOpenSprint}
         />
@@ -64,9 +65,9 @@ export default function ProgramSprintsTab({ documentId, nestedPath }: DocumentTa
 
       {/* Bottom Section: Sprint Details or Empty State */}
       <div className="flex-1 min-h-0 overflow-auto">
-        {selectedSprintId ? (
+        {urlSelectedSprintId ? (
           <WeekDetailView
-            sprintId={selectedSprintId}
+            sprintId={urlSelectedSprintId}
             programId={documentId}
             onBack={() => navigate(`/documents/${documentId}/sprints`)}
           />

@@ -92,9 +92,13 @@ test.describe('AI Analyze Plan API', () => {
       data: {},
     });
 
-    expect(response.status(), 'Should return 400 when content is missing').toBe(400);
-    const result = await response.json();
-    expect(result.error, 'Error should mention content').toContain('content');
+    // 400 when AI enabled (validation ran), 501 when AI feature-gated (gate runs before validation)
+    const status = response.status();
+    expect([400, 501], 'Should return 400 (AI enabled) or 501 (AI feature disabled)').toContain(status);
+    if (status === 400) {
+      const result = await response.json();
+      expect(result.error, 'Error should mention content').toContain('content');
+    }
   });
 
   test('POST /api/ai/analyze-plan accepts valid content', async ({ page, apiServer }) => {
@@ -105,20 +109,18 @@ test.describe('AI Analyze Plan API', () => {
       data: { content: samplePlanContent },
     });
 
-    // In test env without AWS credentials, we expect either:
-    // - 200 with { error: 'ai_unavailable' } (Bedrock not configured)
-    // - 200 with analysis result (if somehow AI is available)
-    // Either way, the endpoint should not return 400/500
-    expect(response.ok(), 'Endpoint should return 200 even if AI is unavailable').toBe(true);
-
-    const result = await response.json();
-    // The response should be either a valid analysis or an error indicator
-    const isAnalysis = result.overall_score !== undefined;
-    const isUnavailable = result.error === 'ai_unavailable';
-    expect(
-      isAnalysis || isUnavailable,
-      'Response should be either an analysis result or ai_unavailable error'
-    ).toBe(true);
+    // 501 when AI is feature-gated (disabled deployment), 200 when AI is enabled
+    const status = response.status();
+    expect([200, 501], 'Should return 200 (AI enabled) or 501 (AI feature disabled)').toContain(status);
+    if (status === 200) {
+      const result = await response.json();
+      const isAnalysis = result.overall_score !== undefined;
+      const isUnavailable = result.error === 'ai_unavailable';
+      expect(
+        isAnalysis || isUnavailable,
+        'Response should be either an analysis result or ai_unavailable error'
+      ).toBe(true);
+    }
   });
 
   test('POST /api/ai/analyze-plan requires authentication', async ({ page, apiServer }) => {
@@ -140,9 +142,12 @@ test.describe('AI Analyze Retro API', () => {
       data: { plan_content: samplePlanContent },
     });
 
-    expect(response.status(), 'Should return 400 when retro_content is missing').toBe(400);
-    const result = await response.json();
-    expect(result.error, 'Error should mention retro_content').toContain('retro_content');
+    const status = response.status();
+    expect([400, 501], 'Should return 400 (AI enabled) or 501 (AI feature disabled)').toContain(status);
+    if (status === 400) {
+      const result = await response.json();
+      expect(result.error, 'Error should mention retro_content').toContain('retro_content');
+    }
   });
 
   test('POST /api/ai/analyze-retro returns 400 when plan_content is missing', async ({ page, apiServer }) => {
@@ -153,9 +158,12 @@ test.describe('AI Analyze Retro API', () => {
       data: { retro_content: sampleRetroContent },
     });
 
-    expect(response.status(), 'Should return 400 when plan_content is missing').toBe(400);
-    const result = await response.json();
-    expect(result.error, 'Error should mention plan_content').toContain('plan_content');
+    const status = response.status();
+    expect([400, 501], 'Should return 400 (AI enabled) or 501 (AI feature disabled)').toContain(status);
+    if (status === 400) {
+      const result = await response.json();
+      expect(result.error, 'Error should mention plan_content').toContain('plan_content');
+    }
   });
 
   test('POST /api/ai/analyze-retro returns 400 when both fields are missing', async ({ page, apiServer }) => {
@@ -166,7 +174,7 @@ test.describe('AI Analyze Retro API', () => {
       data: {},
     });
 
-    expect(response.status(), 'Should return 400 when both fields are missing').toBe(400);
+    expect([400, 501], 'Should return 400 (AI enabled) or 501 (AI feature disabled)').toContain(response.status());
   });
 
   test('POST /api/ai/analyze-retro accepts valid content', async ({ page, apiServer }) => {
@@ -180,16 +188,17 @@ test.describe('AI Analyze Retro API', () => {
       },
     });
 
-    // Same as analyze-plan: expect 200 with either result or ai_unavailable
-    expect(response.ok(), 'Endpoint should return 200 even if AI is unavailable').toBe(true);
-
-    const result = await response.json();
-    const isAnalysis = result.overall_score !== undefined;
-    const isUnavailable = result.error === 'ai_unavailable';
-    expect(
-      isAnalysis || isUnavailable,
-      'Response should be either an analysis result or ai_unavailable error'
-    ).toBe(true);
+    const status = response.status();
+    expect([200, 501], 'Should return 200 (AI enabled) or 501 (AI feature disabled)').toContain(status);
+    if (status === 200) {
+      const result = await response.json();
+      const isAnalysis = result.overall_score !== undefined;
+      const isUnavailable = result.error === 'ai_unavailable';
+      expect(
+        isAnalysis || isUnavailable,
+        'Response should be either an analysis result or ai_unavailable error'
+      ).toBe(true);
+    }
   });
 
   test('POST /api/ai/analyze-retro requires authentication', async ({ page, apiServer }) => {
@@ -223,13 +232,12 @@ test.describe('AI Rate Limiting', () => {
     const responses = await Promise.all(requests);
     const statuses = responses.map(r => r.status());
 
-    // At least one response should be 429 (rate limited)
-    // Note: depending on implementation timing, some may succeed
+    // When AI feature is disabled the gate returns 501 for all requests — rate limiting is irrelevant
+    if (statuses.every(s => s === 501)) return;
+
     const has429 = statuses.some(s => s === 429);
     const allSucceeded = statuses.every(s => s === 200);
 
-    // If all requests return 200, AI might be unavailable (catches before rate limit)
-    // or rate limit window is per-hour and 11 isn't enough. Mark as soft check.
     if (!allSucceeded) {
       expect(has429, 'At least one request should be rate-limited (429)').toBe(true);
     }

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useSessionTimeout } from './useSessionTimeout';
+import { clearCsrfToken } from '@/lib/api';
 
 /**
  * Unit Tests for useSessionTimeout Hook
@@ -23,22 +24,32 @@ const mockFetch = vi.fn();
 describe('useSessionTimeout', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    // Reset fetch mock
+    clearCsrfToken();
     mockFetch.mockReset();
-    // Default: return successful session info
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        success: true,
-        data: {
-          createdAt: new Date().toISOString(),
-          expiresAt: new Date(Date.now() + SESSION_TIMEOUT_MS).toISOString(),
-          lastActivity: new Date().toISOString(),
-        },
-      }),
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes('/api/csrf-token')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: { get: (name: string) => name.toLowerCase() === 'content-type' ? 'application/json' : null },
+          json: async () => ({ token: 'test-csrf-token' }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          success: true,
+          data: {
+            createdAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + SESSION_TIMEOUT_MS).toISOString(),
+            lastActivity: new Date().toISOString(),
+          },
+        }),
+      });
     });
     global.fetch = mockFetch;
-    // Mock document event listeners
     vi.spyOn(document, 'addEventListener');
     vi.spyOn(document, 'removeEventListener');
   });
@@ -145,8 +156,6 @@ describe('useSessionTimeout', () => {
 
     it('does NOT call onTimeout if dismissed before 0', async () => {
       const onTimeout = vi.fn();
-      // Mock successful extend-session response
-      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
 
       const { result } = renderHook(() => useSessionTimeout(onTimeout));
 
@@ -174,7 +183,6 @@ describe('useSessionTimeout', () => {
   describe('Activity Reset', () => {
     it('resetTimer() hides warning modal', async () => {
       const onTimeout = vi.fn();
-      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
 
       const { result } = renderHook(() => useSessionTimeout(onTimeout));
 
@@ -195,7 +203,6 @@ describe('useSessionTimeout', () => {
 
     it('resetTimer() resets lastActivity to now', async () => {
       const onTimeout = vi.fn();
-      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
 
       const { result } = renderHook(() => useSessionTimeout(onTimeout));
       const initialActivity = result.current.lastActivity;
@@ -215,7 +222,6 @@ describe('useSessionTimeout', () => {
 
     it('after resetTimer(), warning appears 14 min later (not sooner)', async () => {
       const onTimeout = vi.fn();
-      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
 
       const { result } = renderHook(() => useSessionTimeout(onTimeout));
 
@@ -249,7 +255,6 @@ describe('useSessionTimeout', () => {
 
     it('resetTimer() clears countdown interval', async () => {
       const onTimeout = vi.fn();
-      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
 
       const { result } = renderHook(() => useSessionTimeout(onTimeout));
 
@@ -342,16 +347,28 @@ describe('useSessionTimeout', () => {
 
     it('activity does NOT reset absolute timeout', async () => {
       const sessionCreatedAt = new Date().toISOString();
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: {
-            createdAt: sessionCreatedAt,
-            expiresAt: new Date(Date.now() + SESSION_TIMEOUT_MS).toISOString(),
-            lastActivity: new Date().toISOString(),
-          },
-        }),
+      mockFetch.mockImplementation((url: string) => {
+        if (url.includes('/api/csrf-token')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            headers: { get: (name: string) => name.toLowerCase() === 'content-type' ? 'application/json' : null },
+            json: async () => ({ token: 'test-csrf-token' }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            success: true,
+            data: {
+              createdAt: sessionCreatedAt,
+              expiresAt: new Date(Date.now() + SESSION_TIMEOUT_MS).toISOString(),
+              lastActivity: new Date().toISOString(),
+            },
+          }),
+        });
       });
 
       const onTimeout = vi.fn();

@@ -22,7 +22,7 @@ describe('getTabsForDocumentType', () => {
     expect(tabs.length).toBeGreaterThan(0);
     expect(tabs.map(t => t.id)).toContain('details');
     expect(tabs.map(t => t.id)).toContain('issues');
-    expect(tabs.map(t => t.id)).toContain('sprints');
+    expect(tabs.map(t => t.id)).toContain('weeks');
   });
 
   it('returns tabs for program documents', () => {
@@ -31,7 +31,7 @@ describe('getTabsForDocumentType', () => {
     expect(tabs.map(t => t.id)).toContain('overview');
     expect(tabs.map(t => t.id)).toContain('issues');
     expect(tabs.map(t => t.id)).toContain('projects');
-    expect(tabs.map(t => t.id)).toContain('sprints');
+    expect(tabs.map(t => t.id)).toContain('weeks');
   });
 
   it('returns empty array for wiki documents (no tabs)', () => {
@@ -44,9 +44,11 @@ describe('getTabsForDocumentType', () => {
     expect(tabs).toEqual([]);
   });
 
-  it('returns empty array for sprint documents (no tabs)', () => {
+  it('returns tabs for sprint documents', () => {
     const tabs = getTabsForDocumentType('sprint');
-    expect(tabs).toEqual([]);
+    expect(tabs.length).toBeGreaterThan(0);
+    expect(tabs.map(t => t.id)).toContain('overview');
+    expect(tabs.map(t => t.id)).toContain('plan');
   });
 
   it('returns empty array for unknown document types', () => {
@@ -72,8 +74,8 @@ describe('documentTypeHasTabs', () => {
     expect(documentTypeHasTabs('issue')).toBe(false);
   });
 
-  it('returns false for sprint documents', () => {
-    expect(documentTypeHasTabs('sprint')).toBe(false);
+  it('returns true for sprint documents', () => {
+    expect(documentTypeHasTabs('sprint')).toBe(true);
   });
 
   it('returns false for unknown document types', () => {
@@ -94,7 +96,7 @@ describe('tab ID validation for URL deep linking', () => {
     // Valid tab IDs
     expect(validTabIds.includes('details')).toBe(true);
     expect(validTabIds.includes('issues')).toBe(true);
-    expect(validTabIds.includes('sprints')).toBe(true);
+    expect(validTabIds.includes('weeks')).toBe(true);
     expect(validTabIds.includes('retro')).toBe(true);
 
     // Invalid tab IDs (should trigger redirect in UnifiedDocumentPage)
@@ -111,7 +113,7 @@ describe('tab ID validation for URL deep linking', () => {
     expect(validTabIds.includes('overview')).toBe(true);
     expect(validTabIds.includes('issues')).toBe(true);
     expect(validTabIds.includes('projects')).toBe(true);
-    expect(validTabIds.includes('sprints')).toBe(true);
+    expect(validTabIds.includes('weeks')).toBe(true);
 
     // Invalid tab IDs
     expect(validTabIds.includes('details')).toBe(false); // details is for projects
@@ -121,7 +123,7 @@ describe('tab ID validation for URL deep linking', () => {
   it('returns first tab as default for URL without tab', () => {
     // This tests the pattern: tabConfig[0]?.id || ''
     const projectTabs = getTabsForDocumentType('project');
-    expect(projectTabs[0]?.id).toBe('details');
+    expect(projectTabs[0]?.id).toBe('issues');
 
     const programTabs = getTabsForDocumentType('program');
     expect(programTabs[0]?.id).toBe('overview');
@@ -151,14 +153,17 @@ describe('resolveTabLabels', () => {
   });
 
   it('resolves dynamic labels with counts', () => {
-    const tabs = getTabsForDocumentType('project');
-    const resolved = resolveTabLabels(tabs, mockDocument, { issues: 5, weeks: 3 });
+    const projectTabs = getTabsForDocumentType('project');
+    const resolvedProject = resolveTabLabels(projectTabs, mockDocument, { issues: 5, weeks: 3 });
 
-    const issuesTab = resolved.find(t => t.id === 'issues');
+    const issuesTab = resolvedProject.find(t => t.id === 'issues');
     expect(issuesTab?.label).toBe('Issues (5)');
 
-    const sprintsTab = resolved.find(t => t.id === 'sprints');
-    expect(sprintsTab?.label).toBe('Weeks (3)');
+    // program weeks tab has a dynamic count label (project weeks is static)
+    const programTabs = getTabsForDocumentType('program');
+    const resolvedProgram = resolveTabLabels(programTabs, mockDocument, { weeks: 3 });
+    const weeksTab = resolvedProgram.find(t => t.id === 'weeks');
+    expect(weeksTab?.label).toBe('Weeks (3)');
   });
 
   it('resolves dynamic labels without counts', () => {
@@ -168,8 +173,8 @@ describe('resolveTabLabels', () => {
     const issuesTab = resolved.find(t => t.id === 'issues');
     expect(issuesTab?.label).toBe('Issues');
 
-    const sprintsTab = resolved.find(t => t.id === 'sprints');
-    expect(sprintsTab?.label).toBe('Weeks');
+    const weeksTab = resolved.find(t => t.id === 'weeks');
+    expect(weeksTab?.label).toBe('Weeks');
   });
 
   it('resolves dynamic labels with zero counts', () => {

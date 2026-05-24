@@ -6,7 +6,7 @@ Improvement proof for the two verified fixes is documented in [`cat8-security-im
 
 | Field | Value |
 |---|---|
-| Command | `pnpm security:audit` (alias for `node tools/security-probe.mjs`) |
+| Command | `pnpm security:audit` (the probe itself) |
 | API URL | http://localhost:3000 |
 | Web URL | http://localhost:5173 |
 | Database state | Seeded dev DB aligned with [`docs/audit_report.md`](audit_report.md) totals: 20 users, 688 docs, 104 issues, 35 sprints, 5 programs, 15 projects, 20 people. Achieved with `pnpm db:seed` followed by [`tools/seed-audit-fixture.mjs`](../tools/seed-audit-fixture.mjs) which idempotently tops up to those targets. |
@@ -19,9 +19,12 @@ Improvement proof for the two verified fixes is documented in [`cat8-security-im
 **Runnable: Yes ✅**
 
 - Script path: [`tools/security-probe.mjs`](../tools/security-probe.mjs)
-- Single command for graders: `pnpm security:audit`
+- Single command for graders against a fresh local instance: `pnpm security:audit:fresh`
+- Lower-level probe command for an already-running target: `pnpm security:audit`
+- Fresh runner behavior: reuses Docker images/volumes by default, resets the local DB in place, starts only `postgres` + `api`, skips the local web container, and lets the probe fall back from `http://localhost:5173` to the API host for header/CSP checks.
 - Probe outputs: [`tools/security-results/probe.json`](../tools/security-results/) (machine-readable findings) and [`tools/security-results/probe-latest.md`](../tools/security-results/) (per-run scratchpad). This curated doc (`docs/cat8-security-audit.md`) is regenerated separately by [`tools/generate-cat8-audit-doc.mjs`](../tools/generate-cat8-audit-doc.mjs) from `tools/security-results/before.json` — single writer, so the probe never overwrites the curated baseline.
 - Safe by design: the probe creates a small number of test documents (XSS title test, long-input test) under unique `[probe-RUNID]` prefixes and deletes them all before any crash-prone WebSocket checks run. The WebSocket probe itself uses an **existing seed wiki** ("Welcome to Ship") rather than creating one, so even if WS-004 crashes the API mid-run there is nothing for the probe to leak.
+- Reviewer instructions: [`docs/cat8-probe-instructions.md`](cat8-probe-instructions.md)
 
 ## Attack surfaces tested
 

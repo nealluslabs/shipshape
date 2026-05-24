@@ -10,8 +10,9 @@ COPY reviewer-dashboard/package.json ./reviewer-dashboard/
 
 RUN pnpm install --frozen-lockfile --filter reviewer-dashboard --ignore-scripts
 
-# Copy source — vite.config.ts resolves publicDir as ../docs so both are needed
+# Copy source files needed for the dashboard build
 COPY docs/ ./docs/
+COPY tools/security-results/ ./tools/security-results/
 COPY reviewer-dashboard/ ./reviewer-dashboard/
 
 RUN pnpm --filter reviewer-dashboard build

@@ -4,5 +4,5 @@ import path from 'path'
 
 export default defineConfig({
   plugins: [react()],
-  publicDir: path.resolve(__dirname, '../docs'),
+  publicDir: path.resolve(__dirname, '.reviewer-public'),
 })

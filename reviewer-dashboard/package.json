@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/generate-public.mjs && vite",
+    "prebuild": "node scripts/generate-public.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

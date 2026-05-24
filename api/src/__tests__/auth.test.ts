@@ -7,7 +7,7 @@ vi.mock('../db/client.js', () => ({
   },
 }));
 
-import { authMiddleware } from '../middleware/auth.js';
+import { __resetAuthMiddlewareTestState, authMiddleware } from '../middleware/auth.js';
 import { pool } from '../db/client.js';
 import { Request, Response, NextFunction } from 'express';
 import { SESSION_TIMEOUT_MS, ABSOLUTE_SESSION_TIMEOUT_MS } from '@ship/shared';
@@ -26,7 +26,8 @@ function createMockReqRes(cookies: Record<string, string> = {}) {
 
 describe('authMiddleware', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    __resetAuthMiddlewareTestState();
   });
 
   describe('session validation', () => {
@@ -225,14 +226,14 @@ describe('authMiddleware', () => {
 
   describe('sliding cookie expiration', () => {
     it('refreshes cookie when activity is beyond 60s threshold', async () => {
-      const { req, res, next } = createMockReqRes({ session_id: 'valid-session' });
+      const { req, res, next } = createMockReqRes({ session_id: 'refresh-session' });
       const now = new Date();
       // Last activity was 90 seconds ago (beyond 60s threshold)
       const lastActivity = new Date(now.getTime() - 90 * 1000);
       vi.mocked(pool.query)
         .mockResolvedValueOnce({
           rows: [{
-            id: 'valid-session',
+            id: 'refresh-session',
             user_id: 'user-123',
             workspace_id: 'ws-123',
             last_activity: lastActivity,
@@ -244,7 +245,7 @@ describe('authMiddleware', () => {
         .mockResolvedValueOnce({ rows: [] } as any);
 
       await authMiddleware(req, res, next);
-      expect(res.cookie).toHaveBeenCalledWith('session_id', 'valid-session', {
+      expect(res.cookie).toHaveBeenCalledWith('session_id', 'refresh-session', {
         httpOnly: true,
         secure: false, // NODE_ENV is 'test', not 'production'
         sameSite: 'strict',
@@ -255,14 +256,14 @@ describe('authMiddleware', () => {
     });
 
     it('does NOT refresh cookie when activity is within 60s threshold', async () => {
-      const { req, res, next } = createMockReqRes({ session_id: 'valid-session' });
+      const { req, res, next } = createMockReqRes({ session_id: 'no-refresh-session' });
       const now = new Date();
       // Last activity was 30 seconds ago (within 60s threshold)
       const lastActivity = new Date(now.getTime() - 30 * 1000);
       vi.mocked(pool.query)
         .mockResolvedValueOnce({
           rows: [{
-            id: 'valid-session',
+            id: 'no-refresh-session',
             user_id: 'user-123',
             workspace_id: 'ws-123',
             last_activity: lastActivity,
@@ -304,6 +305,8 @@ describe('authMiddleware', () => {
             id: 'token-1',
             user_id: 'user-123',
             workspace_id: 'ws-123',
+            expires_at: null,
+            revoked_at: null,
             is_super_admin: false,
           }],
         } as any)
@@ -336,8 +339,16 @@ describe('authMiddleware', () => {
     it('returns 401 for revoked bearer token', async () => {
       const { req, res, next } = createMockReqResWithAuth('Bearer ship_revokedtoken');
 
-      // Mock token found but revoked (revoked_at is set)
-      vi.mocked(pool.query).mockResolvedValueOnce({ rows: [] } as any); // No results means revoked/expired
+      vi.mocked(pool.query).mockResolvedValueOnce({
+        rows: [{
+          id: 'token-revoked',
+          user_id: 'user-123',
+          workspace_id: 'ws-123',
+          expires_at: null,
+          revoked_at: new Date().toISOString(),
+          is_super_admin: false,
+        }],
+      } as any);
 
       await authMiddleware(req, res, next);
       expect(res.status).toHaveBeenCalledWith(401);
@@ -363,6 +374,8 @@ describe('authMiddleware', () => {
             id: 'token-1',
             user_id: 'api-user',
             workspace_id: 'api-ws',
+            expires_at: null,
+            revoked_at: null,
             is_super_admin: false,
           }],
         } as any)

@@ -8,6 +8,8 @@ import { ERROR_CODES, HTTP_STATUS, SESSION_TIMEOUT_MS, ABSOLUTE_SESSION_TIMEOUT_
 import { logAuditEvent } from '../services/audit.js';
 
 const router: RouterType = Router();
+const testOnlyAuthRoutesEnabled =
+  process.env.NODE_ENV === 'test' || process.env.E2E_TEST === '1';
 
 // Generate cryptographically secure session ID (256 bits of entropy)
 function generateSecureSessionId(): string {
@@ -433,5 +435,63 @@ router.get('/session', authMiddleware, async (req: Request, res: Response): Prom
     });
   }
 });
+
+// POST /api/auth/test/expire-session - Test-only helper to force server-side session expiry
+if (testOnlyAuthRoutesEnabled) {
+  router.post('/test/expire-session', authMiddleware, async (req: Request, res: Response): Promise<void> => {
+    const mode = req.body?.mode;
+
+    if (mode !== 'inactivity' && mode !== 'absolute') {
+      res.status(HTTP_STATUS.BAD_REQUEST).json({
+        success: false,
+        error: {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: 'mode must be "inactivity" or "absolute"',
+        },
+      });
+      return;
+    }
+
+    try {
+      const now = new Date();
+      const expiredLastActivity = new Date(now.getTime() - SESSION_TIMEOUT_MS - 1000);
+      const expiredCreatedAt = new Date(now.getTime() - ABSOLUTE_SESSION_TIMEOUT_MS - 1000);
+      const futureExpiresAt = new Date(now.getTime() + SESSION_TIMEOUT_MS);
+
+      if (mode === 'inactivity') {
+        await pool.query(
+          `UPDATE sessions
+           SET last_activity = $1, expires_at = $2
+           WHERE id = $3`,
+          [expiredLastActivity, now, req.sessionId]
+        );
+      } else {
+        await pool.query(
+          `UPDATE sessions
+           SET created_at = $1, last_activity = $2, expires_at = $3
+           WHERE id = $4`,
+          [expiredCreatedAt, now, futureExpiresAt, req.sessionId]
+        );
+      }
+
+      res.json({
+        success: true,
+        data: {
+          mode,
+          sessionId: req.sessionId,
+        },
+      });
+    } catch (error) {
+      console.error('Expire session test helper error:', error);
+      res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+        success: false,
+        error: {
+          code: ERROR_CODES.INTERNAL_ERROR,
+          message: 'Failed to expire session',
+        },
+      });
+    }
+  });
+}
 
 export default router;

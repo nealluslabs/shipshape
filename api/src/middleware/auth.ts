@@ -34,6 +34,12 @@ declare global {
 const lastActivityWrites = new Map<string, number>();
 const LAST_ACTIVITY_THROTTLE_MS = 60 * 1000;
 
+// Test hook: clears in-memory auth middleware state between isolated test cases.
+// This is intentionally tiny and side-effect free for production callers.
+export function __resetAuthMiddlewareTestState(): void {
+  lastActivityWrites.clear();
+}
+
 // Hash a token for comparison
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');

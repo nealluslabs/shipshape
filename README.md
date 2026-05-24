@@ -140,8 +140,25 @@ pnpm dev:web      # Start just the web app
 pnpm dev:api      # Start just the API
 pnpm db:seed      # Reset database with sample data
 pnpm db:migrate   # Run database migrations
-pnpm test         # Run tests
+pnpm test         # Run the API Vitest suite
+pnpm test:e2e     # Run the Playwright E2E suite
 ```
+
+### Security Probe
+
+Ship includes a committed Category 8 security probe that graders can run against either a fresh local instance or an already-running app.
+
+```bash
+pnpm security:audit:fresh   # Start a fresh local instance and run the full probe
+pnpm security:audit         # Run the probe against an already-running local target
+```
+
+Probe outputs are written to:
+
+- `tools/security-results/probe.json`
+- `tools/security-results/probe-latest.md`
+
+For the full reviewer workflow, probe behavior, and output interpretation, see [docs/cat8-probe-instructions.md](docs/cat8-probe-instructions.md).
 
 ---
 
@@ -202,17 +219,17 @@ ship/
 ## Testing
 
 ```bash
-# Run all E2E tests
+# Run the API Vitest suite
 pnpm test
 
-# Run tests with UI
-pnpm test:ui
+# Run the Playwright E2E suite
+pnpm test:e2e
 
-# Run specific test file
-pnpm test e2e/documents.spec.ts
+# Run a specific Playwright spec
+pnpm exec playwright test e2e/documents.spec.ts
 ```
 
-Ship uses Playwright for end-to-end testing with 73+ tests covering all major functionality.
+Ship uses Vitest for API/unit coverage and Playwright for end-to-end testing across major user flows.
 
 ---
 

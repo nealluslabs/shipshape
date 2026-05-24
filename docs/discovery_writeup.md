@@ -4,7 +4,7 @@ This document captures three things I learned while orienting myself in the Ship
 
 ## 1. Unified Document Model With a `document_type` Discriminator
 
-**Where found:** `shared/src/types/document.ts:34-215`, `api/src/db/schema.sql`, and related route queries under `api/src/routes/`.
+**Where found:** `shared/src/types/document.ts:34-236` and `api/src/db/schema.sql:100-124, 209-218`.
 
 **What I discovered:** ShipShape models many product concepts as one shared `documents` table rather than separate tables for every entity. The shared TypeScript type `DocumentType` defines values such as `issue`, `program`, `project`, `sprint`, `person`, `wiki`, `weekly_plan`, `weekly_retro`, `standup`, and `weekly_review`, while type-specific metadata lives in JSONB `properties`.
 

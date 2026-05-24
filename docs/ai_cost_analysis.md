@@ -17,7 +17,7 @@ I do not have exact token-level billing for every AI-assisted session, so the do
 | Metric | Estimate |
 |---|---|
 | Total AI-assisted work time | 25-35 hours |
-| Direct AI spend | Not directly available from the local environment |
+| Direct AI spend | Approximately **$80-$140**, using rough Anthropic-style estimates based on heavy Claude-session usage across audit, implementation, and documentation work; exact token billing was not available from the local environment |
 | Highest-use phases | Audit baselining, category improvement planning, Cat 8 probe design, deployment troubleshooting, final documentation review |
 | Human verification required | High: all audit numbers, branch state, database state, test results, and deployment behavior needed direct confirmation |
 

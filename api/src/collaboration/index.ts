@@ -236,8 +236,9 @@ async function getOrCreateDoc(docName: string): Promise<Y.Doc> {
           console.log(`[Collaboration] Successfully converted content for ${docName}: ${jsonContent.content.length} top-level nodes`);
           // Mark this doc as freshly loaded from JSON - clients should clear their cache
           freshFromJsonDocs.add(docName);
-          // Persist the converted state so this only happens once
-          schedulePersist(docName, doc);
+          // Persist the converted state immediately so API readers see a real
+          // yjs-backed document before the first edited round-trip completes.
+          await persistDocument(docName, doc);
         } else {
           // Log why conversion was skipped to help diagnose issues
           console.warn(`[Collaboration] Content conversion skipped for ${docName}:`, {

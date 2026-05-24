@@ -384,14 +384,16 @@ test.describe('Phase 2: Weeks Tab UI', () => {
   test('double-clicking sprint card navigates to SprintView', async ({ page }) => {
     await clickSprintsTab(page)
 
-    // Sprint cards are buttons with data-active - only exist if sprint documents exist
-    const sprintCard = page.locator('button[data-active]').first()
+    // Only target cards with an actual sprint document (data-active="true" or "false").
+    // button[data-active] without a value also matches empty future windows which have no
+    // sprint id and therefore cannot navigate anywhere.
+    const sprintCard = page.locator('button[data-active="true"], button[data-active="false"]').first()
     const cardCount = await sprintCard.count()
 
     if (cardCount > 0) {
       await sprintCard.dblclick()
       // Application navigates to /documents/{programId}/sprints/{sprintId}
-      await expect(page).toHaveURL(/\/documents\/[a-f0-9-]+\/sprints\/[a-f0-9-]+/, { timeout: 5000 })
+      await expect(page).toHaveURL(/\/documents\/[a-f0-9-]+\/weeks\/[a-f0-9-]+/, { timeout: 5000 })
     } else {
       // No sprint documents - verify timeline displays week windows
       await expect(page.getByText(/Week of/).first()).toBeVisible()
@@ -406,8 +408,8 @@ test.describe('Phase 2: Weeks Tab UI', () => {
 
     if (await completedCard.isVisible().catch(() => false)) {
       await completedCard.dblclick()
-      // Application navigates to /documents/{programId}/sprints/{sprintId}
-      await expect(page).toHaveURL(/\/documents\/[a-f0-9-]+\/sprints\/[a-f0-9-]+/, { timeout: 5000 })
+      // Application navigates to /documents/{programId}/weeks/{sprintId}
+      await expect(page).toHaveURL(/\/documents\/[a-f0-9-]+\/weeks\/[a-f0-9-]+/, { timeout: 5000 })
     }
     // If no completed sprint exists, test passes (conditional test)
   })

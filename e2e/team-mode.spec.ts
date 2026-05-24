@@ -378,30 +378,34 @@ test.describe('Team Mode (Phase 7)', () => {
   })
 
   test.describe('Assignments View - Collapse/Expand', () => {
+    test.beforeEach(async ({ page }) => {
+      // Clear stored filter mode, then navigate to a guaranteed non-Team page so that
+      // TeamMode is fully unmounted before the test navigates to allocation. This ensures
+      // the component re-reads the cleared localStorage on mount rather than carrying
+      // forward a 'my-team' filterMode from React state set during a prior test's navigation.
+      await page.evaluate(() => localStorage.removeItem('ship:allocation-filter-mode'))
+      await page.goto('/documents')
+    })
+
     test('clicking program header collapses the group', async ({ page }) => {
       await page.goto('/team/allocation?tab=assignments')
       await page.waitForLoadState('networkidle')
 
-      // Wait for grid to load
-      await expect(page.getByText('Team Member', { exact: true })).toBeVisible({ timeout: 10000 })
+      // Scope to the sticky person column — the only <button> elements there are group
+      // header collapse toggles. This avoids the too-broad global digit-button search.
+      const personCol = page.locator('div.sticky.left-0')
+      const groupHeader = personCol.locator('button').first()
+      await expect(groupHeader).toBeVisible({ timeout: 15000 })
 
-      // Find a program group header (Unassigned or a program name)
-      const groupHeader = page.getByRole('button', { name: /Unassigned \d+/ })
-      await expect(groupHeader).toBeVisible({ timeout: 5000 })
-
-      // Get the initial header text to check count
+      // Capture member count from the expanded header (standalone count span)
       const initialText = await groupHeader.textContent()
-      expect(initialText).toMatch(/Unassigned.*\d+/)
-
-      // Count visible user rows before collapse
-      const userRowsBefore = await page.locator('[class*="flex"][class*="items-center"][class*="gap-2"]').filter({ hasText: /^[A-Z]\s/ }).count()
+      expect(initialText).toMatch(/\d+/)
 
       // Click to collapse
       await groupHeader.click()
 
-      // Header should now show "(N)" format in collapsed state
-      await page.waitForTimeout(300)
-      const collapsedHeader = page.getByRole('button', { name: /Unassigned \(\d+\)/ })
+      // In collapsed state the same button shows "Name (N)" — no separate count span
+      const collapsedHeader = personCol.locator('button').filter({ hasText: /\(\d+\)/ }).first()
       await expect(collapsedHeader).toBeVisible({ timeout: 5000 })
     })
 
@@ -409,50 +413,39 @@ test.describe('Team Mode (Phase 7)', () => {
       await page.goto('/team/allocation?tab=assignments')
       await page.waitForLoadState('networkidle')
 
-      // Wait for grid to load
-      await expect(page.getByText('Team Member', { exact: true })).toBeVisible({ timeout: 10000 })
+      const personCol = page.locator('div.sticky.left-0')
+      const groupHeader = personCol.locator('button').first()
+      await expect(groupHeader).toBeVisible({ timeout: 15000 })
 
-      // Find and collapse the Unassigned group
-      const groupHeader = page.getByRole('button', { name: /Unassigned \d+/ })
-      await expect(groupHeader).toBeVisible({ timeout: 5000 })
+      // Collapse first
       await groupHeader.click()
-
-      // Wait for collapse
-      await page.waitForTimeout(300)
-      const collapsedHeader = page.getByRole('button', { name: /Unassigned \(\d+\)/ })
+      const collapsedHeader = personCol.locator('button').filter({ hasText: /\(\d+\)/ }).first()
       await expect(collapsedHeader).toBeVisible({ timeout: 5000 })
 
-      // Click to expand
+      // Click to expand — count moves back to a separate span so "(N)" disappears
       await collapsedHeader.click()
-
-      // Header should revert to expanded format (without parentheses around count)
-      await page.waitForTimeout(300)
-      const expandedHeader = page.getByRole('button', { name: /Unassigned \d+/ }).filter({ hasNotText: /\(\d+\)/ })
-      await expect(expandedHeader).toBeVisible({ timeout: 5000 })
+      await expect(personCol.locator('button').filter({ hasNotText: /\(\d+\)/ }).first()).toBeVisible({ timeout: 5000 })
     })
 
     test('collapsed state shows member count in parentheses', async ({ page }) => {
       await page.goto('/team/allocation?tab=assignments')
       await page.waitForLoadState('networkidle')
 
-      // Wait for grid to load
-      await expect(page.getByText('Team Member', { exact: true })).toBeVisible({ timeout: 10000 })
+      const personCol = page.locator('div.sticky.left-0')
+      const groupHeader = personCol.locator('button').first()
+      await expect(groupHeader).toBeVisible({ timeout: 15000 })
 
-      // Find the Unassigned group header and get its count
-      const groupHeader = page.getByRole('button', { name: /Unassigned \d+/ })
-      await expect(groupHeader).toBeVisible({ timeout: 5000 })
-
-      const headerText = await groupHeader.textContent()
-      const countMatch = headerText?.match(/(\d+)/)
+      // Extract count from expanded state (the trailing digit span)
+      const initialText = await groupHeader.textContent()
+      const countMatch = initialText?.match(/(\d+)$/)
       const memberCount = countMatch ? countMatch[1] : '0'
 
-      // Collapse the group
+      // Collapse and verify the count is embedded in parentheses
       await groupHeader.click()
-      await page.waitForTimeout(300)
-
-      // Verify collapsed header shows count in parentheses
-      const collapsedHeader = page.getByRole('button', { name: `Unassigned (${memberCount})` })
+      const collapsedHeader = personCol.locator('button').filter({ hasText: /\(\d+\)/ }).first()
       await expect(collapsedHeader).toBeVisible({ timeout: 5000 })
+      const collapsedText = await collapsedHeader.textContent()
+      expect(collapsedText).toContain(`(${memberCount})`)
     })
   })
 

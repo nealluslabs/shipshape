@@ -55,9 +55,11 @@ test.describe('Issues List: Source Display', () => {
     await expect(triageTab).toBeVisible({ timeout: 10000 });
     await triageTab.click();
 
-    // Find an external issue (seeded: 'External feature request from user')
+    // Wait for the table to re-render with triage rows — the tab click triggers a new API fetch
+    // and the old rows clear before new ones appear, so wait for the specific row rather than
+    // any row being present.
     const externalIssue = page.locator('tr[role="row"]', { hasText: 'External feature request' });
-    await expect(externalIssue).toBeVisible({ timeout: 15000 });
+    await expect(externalIssue).toBeVisible({ timeout: 20000 });
 
     // Verify External badge is visible (using span to target badge, not title text)
     await expect(externalIssue.locator('span:text-is("External")')).toBeVisible();

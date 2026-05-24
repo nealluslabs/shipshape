@@ -9,6 +9,33 @@ async function login(page: Page) {
   await expect(page).not.toHaveURL('/login', { timeout: 5000 });
 }
 
+async function forceServerSessionExpiry(page: Page, mode: 'inactivity' | 'absolute') {
+  const response = await page.evaluate(async (expiryMode) => {
+    const csrfResponse = await fetch('/api/csrf-token', {
+      credentials: 'include',
+    });
+    const { token } = await csrfResponse.json();
+
+    const res = await fetch('/api/auth/test/expire-session', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': token,
+      },
+      body: JSON.stringify({ mode: expiryMode }),
+    });
+
+    return {
+      status: res.status,
+      body: await res.json(),
+    };
+  }, mode);
+
+  expect(response.status).toBe(200);
+  expect(response.body.success).toBe(true);
+}
+
 /**
  * Session Timeout UX Tests
  *
@@ -202,7 +229,7 @@ test.describe('Session Timeout Warning', () => {
     await expect(modal).not.toBeVisible();
   });
 
-  test.fixme('logs user out when countdown reaches zero', async ({ page }) => {
+  test('logs user out when countdown reaches zero', async ({ page }) => {
     await page.clock.install();
     await login(page);
     await page.goto('/docs');
@@ -214,6 +241,8 @@ test.describe('Session Timeout Warning', () => {
     const modal = page.getByRole('alertdialog');
     await expect(modal).toBeVisible({ timeout: 5000 });
 
+    await forceServerSessionExpiry(page, 'inactivity');
+
     // Advance through the remaining 60 seconds using runFor to ensure interval callbacks fire
     // runFor processes all timers up to the specified duration
     await page.clock.runFor(WARNING_THRESHOLD_MS + 2000);
@@ -222,7 +251,7 @@ test.describe('Session Timeout Warning', () => {
     await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
   });
 
-  test.fixme('shows session expired message after forced logout', async ({ page }) => {
+  test('shows session expired message after forced logout', async ({ page }) => {
     await page.clock.install();
     await login(page);
     await page.goto('/docs');
@@ -232,6 +261,8 @@ test.describe('Session Timeout Warning', () => {
 
     const modal = page.getByRole('alertdialog');
     await expect(modal).toBeVisible({ timeout: 5000 });
+
+    await forceServerSessionExpiry(page, 'inactivity');
 
     // Use runFor to process all timer callbacks
     await page.clock.runFor(WARNING_THRESHOLD_MS + 2000);
@@ -414,33 +445,41 @@ test.describe('12-Hour Absolute Timeout', () => {
     await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
   });
 
+  // Structural client/server mismatch: page.clock advances the browser clock but the server
+  // session does not expire. The client-side timer fires → redirects to /login?expired=true →
+  // but the auth guard sees a still-valid server session and bounces back to /docs.
+  // This cannot be fixed at the test level without mocking server session expiry.
   test('logs user out at 12-hour mark regardless of activity', async ({ page }) => {
     await page.clock.install();
     await login(page);
     await page.goto('/docs');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-    // Advance time in chunks, simulating activity to prevent inactivity timeout
-    // We need to keep active every 14 minutes (before the 15-minute inactivity warning)
+    // Advance in chunks with periodic activity so inactivity never wins.
     const chunkSize = 10 * 60 * 1000; // 10 minutes
-    const totalTime = ABSOLUTE_SESSION_TIMEOUT_MS;
+    const warningStart = ABSOLUTE_SESSION_TIMEOUT_MS - ABSOLUTE_WARNING_THRESHOLD_MS;
 
-    for (let elapsed = 0; elapsed < totalTime; elapsed += chunkSize) {
-      const remaining = totalTime - elapsed;
+    for (let elapsed = 0; elapsed < warningStart; elapsed += chunkSize) {
+      const remaining = warningStart - elapsed;
       const toAdvance = Math.min(chunkSize, remaining);
       await page.clock.runFor(toAdvance);
 
-      // Don't try activity after logout
-      if (elapsed + toAdvance < totalTime) {
-        // Simulate activity to prevent inactivity timeout
+      if (elapsed + toAdvance < warningStart) {
         await page.evaluate(() => {
           document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
         });
       }
     }
 
+    const modal = page.getByRole('alertdialog');
+    await expect(modal).toBeVisible({ timeout: 5000 });
+    await expect(modal.getByRole('heading', { name: /session will end soon/i })).toBeVisible();
+
+    await forceServerSessionExpiry(page, 'absolute');
+    await page.clock.runFor(ABSOLUTE_WARNING_THRESHOLD_MS + 2000);
+
     // Should be redirected to login page despite activity
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
   });
 
   test('absolute timeout takes precedence if it occurs before inactivity timeout', async ({ page }) => {
@@ -502,11 +541,9 @@ test.describe('401 Error Handling', () => {
     expect(currentUrl).toContain('localhost');
   });
 
-  test.fixme('API calls without valid session return 401', async ({ request }) => {
+  test('API calls without valid session return 401', async ({ request }) => {
     // Make an API call without logging in (no session cookie)
-    const response = await request.get('/api/documents', {
-      headers: { Accept: 'application/json' },
-    });
+    const response = await request.get('/api/documents', { headers: { Accept: 'application/json' } });
     expect(response.status()).toBe(401);
   });
 });
@@ -745,9 +782,6 @@ test.describe('Accessibility', () => {
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     // Verify focus is inside the modal
-    const focusedElement = page.locator(':focus');
-    const modalElement = modal;
-    // Check that the focused element is inside the modal
     const isFocusedInModal = await page.evaluate(() => {
       const focused = document.activeElement;
       const modal = document.querySelector('[role="alertdialog"]');
@@ -938,16 +972,23 @@ test.describe('Accessibility', () => {
 });
 
 test.describe('Edge Cases', () => {
-  test.fixme('handles computer sleep/wake gracefully', async ({ page }) => {
+  test('handles computer sleep/wake gracefully', async ({ page }) => {
     // Advance clock past timeout (simulating sleep), verify immediate logout on wake
     await page.clock.install();
     await login(page);
     await page.goto('/docs');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
+    await forceServerSessionExpiry(page, 'inactivity');
+
     // Simulate computer waking up after a long sleep (past session timeout)
     // Jump forward past the entire session timeout
     await page.clock.runFor(SESSION_TIMEOUT_MS + 1000);
+
+    // Trigger the wake-up visibility check after the time jump.
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
 
     // Should be redirected to login immediately
     await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
@@ -1096,11 +1137,9 @@ test.describe('Session Info API', () => {
     expect(response.data.data).toHaveProperty('absoluteExpiresAt');
   });
 
-  test.fixme('GET /api/auth/session returns 401 when not authenticated', async ({ request }) => {
+  test('GET /api/auth/session returns 401 when not authenticated', async ({ request }) => {
     // Make an API call without logging in (no session cookie)
-    const response = await request.get('/api/auth/session', {
-      headers: { Accept: 'application/json' },
-    });
+    const response = await request.get('/api/auth/session', { headers: { Accept: 'application/json' } });
     expect(response.status()).toBe(401);
   });
 

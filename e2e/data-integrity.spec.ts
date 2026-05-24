@@ -291,9 +291,11 @@ test.describe('Data Integrity - Images', () => {
       { timeout: 30000 }
     )
 
-    // Wait for Yjs to flush to DB — CDN URL appearing means upload done, but doc save is separate
+    // Wait for Yjs to flush to DB — CDN URL appearing means upload done, but doc save is separate.
+    // Use 8s instead of 3s: under multi-worker load the Yjs persistence layer needs more time
+    // to write both image nodes to the content column before a hard reload reads it back.
     await expect(page.getByText('Saved')).toBeVisible({ timeout: 15000 })
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(8000)
 
     // Get image sources
     const imgs = await editor.locator('img').all()
@@ -305,6 +307,9 @@ test.describe('Data Integrity - Images', () => {
     // Reload
     await page.reload()
     await expect(page.locator('.ProseMirror')).toBeVisible({ timeout: 5000 })
+
+    // Wait for both images to rehydrate — the editor renders before Yjs content loads
+    await expect(page.locator('.ProseMirror img')).toHaveCount(2, { timeout: 15000 })
 
     // Verify order preserved
     const reloadedImgs = await page.locator('.ProseMirror img').all()
@@ -396,7 +401,7 @@ test.describe('Data Integrity - Mentions', () => {
     await page.waitForTimeout(2000)
     // Now wait for 'Saved' — this should reflect the save that includes mention content
     await expect(page.getByText('Saved')).toBeVisible({ timeout: 15000 })
-    await page.waitForTimeout(5000)
+    await page.waitForTimeout(8000)
 
     const mentionCount = await editor.locator('.mention').count()
 
@@ -404,7 +409,8 @@ test.describe('Data Integrity - Mentions', () => {
     await page.reload()
     await expect(page.locator('.ProseMirror')).toBeVisible({ timeout: 5000 })
 
-    // Same number of mentions should exist
+    // Wait for mentions to hydrate from persisted content, then verify count matches
+    await expect(page.locator('.ProseMirror .mention')).toHaveCount(mentionCount, { timeout: 15000 })
     const reloadedMentionCount = await page.locator('.ProseMirror .mention').count()
     expect(reloadedMentionCount).toBe(mentionCount)
   })

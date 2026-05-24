@@ -32,7 +32,7 @@ export default function ProgramSprintsTab({ documentId, nestedPath }: DocumentTa
 
   // Double click: navigate to sprint detail
   const handleOpenSprint = useCallback((sprintId: string) => {
-    navigate(`/documents/${documentId}/sprints/${sprintId}`);
+    navigate(`/documents/${documentId}/weeks/${sprintId}`);
   }, [documentId, navigate]);
 
   if (loading) {
@@ -69,7 +69,7 @@ export default function ProgramSprintsTab({ documentId, nestedPath }: DocumentTa
           <WeekDetailView
             sprintId={urlSelectedSprintId}
             programId={documentId}
-            onBack={() => navigate(`/documents/${documentId}/sprints`)}
+            onBack={() => navigate(`/documents/${documentId}/weeks`)}
           />
         ) : (
           <EmptySprintState

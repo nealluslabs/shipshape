@@ -36,7 +36,7 @@ export const nav: NavGroup[] = [
       { label: 'Security Audit', file: 'cat8-security-audit.md' },
       { label: 'Security Improvement', file: 'cat8-security-improvement.md' },
       { label: 'Probe Instructions', file: 'cat8-probe-instructions.md' },
-      { label: 'Latest Probe Report', file: 'probe-latest-report.md' },
+      { label: 'Probe Report', file: 'probe-latest-report.md' },
       { label: 'Probe Results JSON', file: 'probe-results-json.md' },
     ],
   },

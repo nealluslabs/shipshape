@@ -19,13 +19,13 @@ const OUT_DIR = join(__dirname, '..', '.reviewer-public');
 
 const REGEN_NOTE = [
   '',
-  'To generate it, run the Cat 8 probe from the repo root:',
+  'To generate it, run the Cat 8 probe from the root master checkout:',
   '',
   '```powershell',
   'pnpm security:audit:fresh',
   '```',
   '',
-  'Then rebuild the reviewer dashboard to include the latest results.',
+  'Then rebuild the reviewer dashboard from that same checkout to include the probe results.',
 ].join('\n');
 
 mkdirSync(OUT_DIR, { recursive: true });
@@ -41,7 +41,7 @@ if (existsSync(probeMdPath)) {
 } else {
   writeFileSync(
     join(OUT_DIR, 'probe-latest-report.md'),
-    `# Latest Probe Report\n\nNo probe output found in this checkout.${REGEN_NOTE}\n`
+    `# Probe Report\n\nNo probe output found in this checkout.${REGEN_NOTE}\n`
   );
   console.log('  probe-latest-report.md  ⚠ (placeholder — probe-latest.md not present)');
 }

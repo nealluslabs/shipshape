@@ -7,7 +7,7 @@ This document describes the way to run the Cat 8 security probe from the CLI.
 - Node.js and `pnpm` installed
 - Docker installed and running
 - Repo cloned from `https://labs.gauntletai.com/deaniwuchukwu/shipshape.git`
-- Checkout on the `shipshape/master` branch 
+- Checkout on the `master` branch
 
 
 From the repo root:
@@ -17,6 +17,8 @@ Set-Location "C:\path\to\shipshape"
 pnpm install
 pnpm security:audit:fresh
 ```
+
+If you want the reviewer dashboard to show the current probe outputs, run the probe from this root `master` checkout. The reviewer dashboard build reads `tools/security-results/probe.json` and `tools/security-results/probe-latest.md` from this checkout when it generates the static dashboard content.
 
 What this does:
 
@@ -73,17 +75,21 @@ pnpm security:audit
 
 The probe overwrites those two files on each run. It does not overwrite the curated Cat 8 audit docs.
 
+If you ran the probe from another checkout, such as `shipshape-worktrees/cat8-security-audit`, those generated files will not automatically appear in the reviewer dashboard. Copy them into this root checkout or rerun the probe from here before rebuilding the dashboard.
+
 ## Expected result pattern
 
-- application security checks should pass
-- remaining failures should be dependency CVE findings only
-- WS-004 shows PASS on the live deployment (pre-existing collab WebSocket robustness issue only surfaces under the local probe's aggressive test)
+- the authentication and session checks should pass
+- the dependency CVE findings will remain until the affected packages are upgraded
+- `WS-004` remains a known malformed-collaboration-payload resilience failure in the local fresh-instance run
+- the generated JSON and Markdown reports include severity, reproduction steps, evidence, and dependency-to-feature mapping
 
 ## Notes
 
 - `pnpm security:audit:fresh` is the fast fresh-instance reviewer path
 - it does not start the local web container; the probe tries `http://localhost:5173` first and then falls back to the API host for CSP/header checks
 - it leaves the local Docker stack running by default so the reviewer can inspect it after the run
+- after the probe output changes, rebuild the reviewer dashboard from this root checkout so `probe-report` and `probe-results-json` refresh in the `:8081` site
 - to tear the stack down afterward, run:
 
 ```powershell

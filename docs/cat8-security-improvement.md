@@ -149,15 +149,21 @@ The following commands were run against the post-fix code to confirm nothing in 
 | `pnpm vitest run src/routes/weeks.test.ts` (isolated repro of the one failure) | ✅ 41 / 41 | Confirms the test passes when not affected by full-suite shared state — supports treating the 450/451 above as a pre-existing test-infra flake. |
 | Test-DB safety guard | ✅ added in [`api/src/test/setup.ts`](../api/src/test/setup.ts) | The `beforeAll` TRUNCATE now refuses to run unless `DATABASE_URL` contains `_test`. Earlier in this session the unguarded TRUNCATE wiped the dev seed when tests were accidentally run against the dev DB; this guard prevents recurrence. Unrelated to the two security fixes but added as part of this branch's hygiene. |
 
-## How to re-verify (single command)
+## How to re-verify
 
-From the repo root with the API running:
+Fresh-instance reviewer path:
+
+```bash
+pnpm security:audit:fresh
+```
+
+Already-running-instance path:
 
 ```bash
 pnpm security:audit
 ```
 
-Inspect `tools/security-results/probe.json` — `HDR-004`, `INPUT-001`, `INPUT-004` should all report `status: "PASS"`. The 11 remaining FAILs are the 10 dependency CVEs plus `WS-004` (a pre-existing collab-WS robustness bug surfaced by the extended probe), none of which were in scope for the two fixes in this category.
+Inspect `tools/security-results/probe.json` — `HDR-004`, `INPUT-001`, and `INPUT-004` should report `status: "PASS"`. See [`cat8-probe-instructions.md`](cat8-probe-instructions.md) for the full reviewer-facing CLI instructions.
 
 ## Files changed
 

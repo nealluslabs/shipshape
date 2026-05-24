@@ -571,6 +571,11 @@ async function probeWebSocket(apiUrl, cookie, csrfToken, RUN_ID) {
   const wsResolutionAnchors = [
     join(__dirname, '../api/package.json'),
     join(__dirname, '../package.json'),
+    // In Windows worktree setups, dependencies may be installed only in the
+    // main checkout rather than this worktree. Fall back to the sibling root
+    // checkout when present so the probe can still exercise WS coverage.
+    join(__dirname, '../../../shipshape/api/package.json'),
+    join(__dirname, '../../../shipshape/package.json'),
     import.meta.url,
   ];
   for (const anchor of wsResolutionAnchors) {

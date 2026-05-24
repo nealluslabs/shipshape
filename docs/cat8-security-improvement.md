@@ -157,6 +157,21 @@ Fresh-instance reviewer path:
 pnpm security:audit:fresh
 ```
 
+The fast fresh runner is API-first:
+- it reuses Docker images and volumes by default for speed
+- it resets the local `ship_dev` schema in place instead of destroying the whole volume
+- it starts only `postgres` + `api`
+- it skips the local web container and lets the probe fall back from `http://localhost:5173` to the API host for header/CSP checks
+
+Stricter variants remain available when needed:
+
+```bash
+pnpm security:audit:fresh --cleanup
+pnpm security:audit:fresh --rebuild
+pnpm security:audit:fresh --full-reset
+pnpm security:audit:fresh --full-reset --rebuild
+```
+
 Already-running-instance path:
 
 ```bash
